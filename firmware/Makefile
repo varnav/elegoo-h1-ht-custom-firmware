@@ -30,6 +30,10 @@ ARM_OBJECTS := $(addprefix $(BUILD)/app/,$(APP:.cpp=.o)) \
                $(addprefix $(BUILD)/hal/,$(HAL:.cpp=.o)) \
                $(addprefix $(BUILD)/lvgl/,$(LVGL_C:.c=.o))
 HOST_LVGL := $(addprefix $(BUILD)/host/,$(LVGL_C:.c=.o))
+# Retro theme experiment: Unifont converted with lv_font_conv 1.5.2.
+FONTS := retro_16 retro_32
+ARM_OBJECTS += $(addprefix $(BUILD)/fonts/,$(FONTS:=.o))
+HOST_FONTS := $(addprefix $(BUILD)/host-fonts/,$(FONTS:=.o))
 
 .PHONY: all check-lvgl package test preview
 all: $(TARGET).bin
@@ -53,6 +57,14 @@ endif
 $(BUILD)/lvgl/%.o: $(LVGL_DIR)/%.c | check-lvgl
 	@mkdir -p $(@D)
 	$(CROSS)gcc $(ARM_C) $(if $(filter src/draw/%,$*),-O2) $(LV_CONF) -MMD -MP -c $< -o $@
+
+$(BUILD)/fonts/%.o: fonts/%.c | check-lvgl
+	@mkdir -p $(@D)
+	$(CROSS)gcc $(ARM_C) $(LV_CONF) -MMD -MP -c $< -o $@
+
+$(BUILD)/host-fonts/%.o: fonts/%.c | check-lvgl
+	@mkdir -p $(@D)
+	$(HOST_CC) $(COMMON) $(LV_CONF) -MMD -MP -c $< -o $@
 
 $(BUILD)/host/%.o: $(LVGL_DIR)/%.c | check-lvgl
 	@mkdir -p $(@D)
@@ -82,9 +94,9 @@ $(BUILD)/cycle_test: $(HOST_CYCLE_SOURCES) $(HOST_CYCLE_HEADERS)
 test: $(BUILD)/cycle_test
 	"$<"
 
-$(BUILD)/ui_test: ui_test.cpp ui.cpp cycle.cpp service.cpp storage.cpp $(HOST_LVGL) ui.hpp cycle.hpp
+$(BUILD)/ui_test: ui_test.cpp ui.cpp cycle.cpp service.cpp storage.cpp $(HOST_LVGL) $(HOST_FONTS) ui.hpp cycle.hpp
 	$(HOST_CXX) -std=c++17 $(COMMON) $(LV_CONF) -I$(REFERENCE) \
-		ui_test.cpp ui.cpp cycle.cpp service.cpp storage.cpp $(HOST_LVGL) -Wl,--gc-sections -o $@
+		ui_test.cpp ui.cpp cycle.cpp service.cpp storage.cpp $(HOST_LVGL) $(HOST_FONTS) -Wl,--gc-sections -o $@
 
 preview: $(BUILD)/ui_test
 	"$<" "$(BUILD)"
