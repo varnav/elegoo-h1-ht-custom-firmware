@@ -16,6 +16,7 @@ An open-source replacement firmware for the **ELEGOO H1 HT filament dryer**. Get
 - **Fault alerts wake the touchscreen**, even with sound muted. The screen stays on while a fault is active, including when you open the error log from the alert. Once you clear the alert and any pending storage error is resolved, the full screen timeout starts again.
 - **P03 thermostat monitoring** retains the heater's warm-up and peak temperature across brief interruptions and automatic lid resumes ([#3](https://github.com/lukashilverda/elegoo-h1-ht-custom-firmware/issues/3)).
 - **Chamber sensor recovery** checks sensor status again after failed reads, failed measurement commands and invalid samples. The firmware repeats setup when needed ([#4](https://github.com/lukashilverda/elegoo-h1-ht-custom-firmware/issues/4)).
+- **Chamber temperature on the home screen** appears as a smaller line under the heater reading, in whole degrees of the chosen unit, so you can see the air temperature without opening Diagnostics.
 
 ## What's new in Beta 0.20
 
