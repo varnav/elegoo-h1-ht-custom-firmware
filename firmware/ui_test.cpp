@@ -477,6 +477,22 @@ int main(int argc, char* argv[]) {
     tap(ui, 434, 159, Action::displayTimeout);
     assert(ui.sliderValue() == 4);
     saveFrame(output, "display");
+    assert(hasLabel(lv_scr_act(), "Theme") && hasLabel(lv_scr_act(), "Amber"));
+    tap(ui, 257, 285, Action::themeDefault);
+    tap(ui, 393, 285, Action::themeAmber);
+
+    // Render a few pages in the amber theme, then return to the default look.
+    ui.setTheme(1);
+    cycle.settings.theme = 1;
+    ui.show(Page::display, cycle);
+    saveFrame(output, "amber-display");
+    ui.show(Page::home, cycle);
+    ui.update(cycle, sample);
+    saveFrame(output, "amber-home");
+    ui.show(Page::settings, cycle);
+    saveFrame(output, "amber-settings");
+    ui.setTheme(0);
+    cycle.settings.theme = 0;
 
     ui.show(Page::settings, cycle);
     tick();

@@ -38,7 +38,7 @@ An open-source replacement firmware for the **ELEGOO H1 HT filament dryer**. Get
 | Start on power-on | Select a startup program or continue the last program; disabled by default. |
 | Spool rotation | Off, continuous or interval rotation, with adjustable speed in continuous mode. |
 | Fan control | Manually adjust fan speed. |
-| Touchscreen settings | Configure lid detection, sounds and screen timeout. |
+| Touchscreen settings | Configure lid detection, sounds, screen timeout and theme. |
 | Diagnostics | Live sensor readings, component tests and a persistent error log. |
 | Manual control | Turn the spool forward or in reverse at a chosen speed, and open or close each vent, while no cycle is active. |
 | Experimental UART | Stream temperature, humidity and dryer status to an external serial terminal. |
@@ -82,6 +82,10 @@ Open **Settings → Diagnostics → Manual control**, available only when no cyc
 - The fan and spool stop after 10 minutes. The heater stays off. As with the component tests, lid detection is bypassed, so keep clear of the spool. Leaving Manual control stops the fan and spool and closes both vents.
 
 Manual control, including reverse rotation, has been checked on a physical dryer.
+
+### Theme
+
+**Settings → Display → Theme** switches between the default blue look and **Amber**, a warm sodium street-lamp yellow on dark brown. The change applies at once and is saved with the other settings. Older firmware ignores the setting and shows the default look.
 
 ### Experimental features
 
