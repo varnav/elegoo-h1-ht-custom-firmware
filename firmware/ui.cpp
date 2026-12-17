@@ -9,15 +9,33 @@
 namespace h1::cold {
 namespace {
 
-constexpr unsigned background = 0x112033;
-constexpr unsigned rail = 0x182b42;
-constexpr unsigned card = 0x223952;
-constexpr unsigned inactive = 0x314c65;
-constexpr unsigned pressed = 0x395a77;
-constexpr unsigned accent = 0x72ded7;
-constexpr unsigned ink = 0xf3f8ff;
-constexpr unsigned muted = 0xb7cbdf;
-constexpr unsigned amber = 0xffce83;
+struct Palette {
+    unsigned background, rail, card, inactive, pressed, accent, accentPressed, ink, muted, amber, toggleOn;
+    unsigned hotBase, hotGlyph, wetBase, wetGlyph;
+    unsigned graph[3]; // Chamber, heater, humidity.
+};
+
+constexpr Palette palettes[]{
+    // Default: blue-grey with a teal accent.
+    {0x112033, 0x182b42, 0x223952, 0x314c65, 0x395a77, 0x72ded7, 0x90eee9, 0xf3f8ff, 0xb7cbdf, 0xffce83, 0x50bf91,
+     0x67422f, 0xffba79, 0x28546b, 0x9ce9ff, {0x72ded7, 0xffba79, 0x91b5ff}},
+    // Amber: warm sodium street-lamp yellow on dark brown.
+    {0x140c02, 0x1d1205, 0x2a1a07, 0x3d270b, 0x553810, 0xffb22e, 0xffcc6e, 0xffe8c2, 0xd1a868, 0xff7a3c, 0xe09a1a,
+     0x5c2a0e, 0xff8a4a, 0x3e2d0c, 0xffd98a, {0xffb22e, 0xff6a3d, 0xfff0c8}},
+};
+static_assert(sizeof palettes / sizeof *palettes == themeCount);
+
+// The current colours. Ui::setTheme() changes them; the next full screen rebuild uses them.
+const Palette* palette = &palettes[0];
+unsigned background = palettes[0].background;
+unsigned rail = palettes[0].rail;
+unsigned card = palettes[0].card;
+unsigned inactive = palettes[0].inactive;
+unsigned pressed = palettes[0].pressed;
+unsigned accent = palettes[0].accent;
+unsigned ink = palettes[0].ink;
+unsigned muted = palettes[0].muted;
+unsigned amber = palettes[0].amber;
 constexpr char repositoryUrl[] = "https://github.com/lukashilverda/elegoo-h1-ht-custom-firmware";
 
 struct Rect { int x, y, width, height; };
@@ -44,7 +62,6 @@ constexpr lv_img_dsc_t ventImages[2][2]{
     {statusImage(icons::ventRearClosed), statusImage(icons::ventRearOpen)},
     {statusImage(icons::ventBottomClosed), statusImage(icons::ventBottomOpen)},
 };
-constexpr unsigned heaterColor = 0xffba79; // The thermometer badge's glyph.
 
 struct Destination { const char* icon; Action action; };
 constexpr Destination tabs[]{
@@ -188,7 +205,7 @@ struct ScreenBuilder {
                      lv_obj_t* parent = nullptr) {
         auto* object = panel(parent ? parent : root, rect, primary ? accent : inactive, 8);
         bind(object, action);
-        if (primary) lv_obj_set_style_bg_color(object, lv_color_hex(0x90eee9), LV_STATE_PRESSED);
+        if (primary) lv_obj_set_style_bg_color(object, lv_color_hex(palette->accentPressed), LV_STATE_PRESSED);
         lv_obj_center(text(object, caption, 0, 0, &lv_font_montserrat_16, primary ? background : ink));
         return object;
     }
@@ -281,13 +298,12 @@ struct ScreenBuilder {
         auto* climate = panel(root, {10, 10, 374, 124}, card, 16);
         bind(climate, Action::chamber);
         // The readings sit 10 px lower than before, under the status row.
-        badge(climate, 12, 51, Icon::thermometer, 0x67422f, 0xffba79);
-        badge(climate, 201, 51, Icon::drop, 0x28546b, 0x9ce9ff);
+        badge(climate, 12, 51, Icon::thermometer, palette->hotBase, palette->hotGlyph);
+        badge(climate, 201, 51, Icon::drop, palette->wetBase, palette->wetGlyph);
         text(climate, "Heater", 62, 44, &lv_font_montserrat_14, muted);
         text(climate, "Humidity", 251, 44, &lv_font_montserrat_14, muted);
         ui.chamber_ = text(climate, "--", 62, 64, &lv_font_montserrat_24);
         ui.humidity_ = text(climate, "--", 251, 64, &lv_font_montserrat_24);
-        // Chamber air from the humidity sensor, small, level with the status icons.
         // Chamber air from the humidity sensor, beside a tiny dryer outline, level with the status row.
         auto* box = statusIcon(climate, chamberImage, 16);
         lv_obj_set_style_img_recolor(box, lv_color_hex(muted), 0);
@@ -351,7 +367,7 @@ struct ScreenBuilder {
         lv_obj_set_size(control, 55, 30);
         lv_obj_align(control, LV_ALIGN_RIGHT_MID, -14, 0);
         surface(control, inactive, LV_PART_MAIN);
-        surface(control, 0x50bf91, LV_PART_INDICATOR | LV_STATE_CHECKED);
+        surface(control, palette->toggleOn, LV_PART_INDICATOR | LV_STATE_CHECKED);
         surface(control, ink, LV_PART_KNOB);
         lv_obj_set_style_pad_all(control, -3, LV_PART_KNOB);
         if (action == Action::none) lv_obj_set_style_opa(control, LV_OPA_60, 0);
@@ -410,7 +426,7 @@ struct ScreenBuilder {
         beginList({10, 55, 378, 260});
         row(0, "Temperature unit", Action::units, cycle.settings.fahrenheit ? "°F" : "°C");
         row(74, "Beeper settings", Action::sound, LV_SYMBOL_RIGHT);
-        row(148, "Screen timeout", Action::display, sleepNames[cycle.settings.displayTimeout]);
+        row(148, "Display", Action::display, LV_SYMBOL_RIGHT);
         ui.lid_ = toggle(222, "Lid open detection", cycle.cycleExists() ? Action::none : Action::lid,
                          cycle.settings.lidDetection);
         const auto startup = cycle.settings.powerOnProfile;
@@ -819,7 +835,7 @@ struct ScreenBuilder {
 
     void graph() {
         backPanel("Drying graph");
-        constexpr unsigned colors[]{0x72ded7, 0xffba79, 0x91b5ff};
+        const auto& colors = palette->graph;
         text(root, "Chamber", 39, 67, &lv_font_montserrat_14, colors[0]);
         text(root, "Heater", 200, 67, &lv_font_montserrat_14, colors[1]);
         text(root, "Humidity", 350, 67, &lv_font_montserrat_14, colors[2]);
@@ -920,7 +936,7 @@ struct ScreenBuilder {
     }
 
     void sleepSettings() {
-        backPanel("Screen timeout");
+        backPanel("Display");
         auto* field = panel(root, {14, 88, 452, 134}, card, 10);
         text(field, "Turn off after inactivity", 14, 14);
         slider(field, {30, 67, 391, 10}, 0, 4, static_cast<int>(cycle.settings.displayTimeout), Action::displayTimeout);
@@ -928,6 +944,10 @@ struct ScreenBuilder {
             auto* label = text(field, sleepNames[i], 0, 95, &lv_font_montserrat_14, muted);
             lv_obj_align(label, LV_ALIGN_TOP_MID, static_cast<lv_coord_t>(-195 + static_cast<int>(i) * 98), 95);
         }
+        auto* theme = panel(root, {14, 230, 452, 80}, card, 10);
+        lv_obj_align(text(theme, "Theme", 0, 0), LV_ALIGN_LEFT_MID, 14, 0);
+        button({180, 16, 126, 48}, "Default", Action::themeDefault, cycle.settings.theme == 0, theme);
+        button({316, 16, 126, 48}, "Amber", Action::themeAmber, cycle.settings.theme == 1, theme);
     }
 
     void error(const char* title, const char* message, bool coolFan = false) {
@@ -982,6 +1002,22 @@ void Ui::updateHomeAction(const Cycle& cycle) {
     replace(lv_obj_get_child(homeAction_, 0), paused ? LV_SYMBOL_PLAY : LV_SYMBOL_PAUSE);
     lv_obj_set_user_data(homeAction_, reinterpret_cast<void*>(
         static_cast<std::uintptr_t>(paused ? Action::resume : Action::pause)));
+}
+
+void Ui::setTheme(unsigned theme) {
+    const auto& p = palettes[theme < themeCount ? theme : 0];
+    palette = &p;
+    background = p.background;
+    rail = p.rail;
+    card = p.card;
+    inactive = p.inactive;
+    pressed = p.pressed;
+    accent = p.accent;
+    ink = p.ink;
+    muted = p.muted;
+    amber = p.amber;
+    // The kept navigation rail would show the old colours.
+    selectedTab_ = Action::none;
 }
 
 void Ui::selectTab(Action action) {
@@ -1389,7 +1425,7 @@ void Ui::updateStatus(const OutputStatus& status) {
     char rpm[8] = "";
     if (status.fan && status.fanRpm >= 0) lv_snprintf(rpm, sizeof rpm, "%d", status.fanRpm);
     lv_label_set_text(statusRpm_, rpm);
-    light(statusHeater_, status.heater, heaterColor);
+    light(statusHeater_, status.heater, palette->hotGlyph); // The thermometer badge's glyph colour.
     light(statusSpool_, status.spool, accent);
     for (unsigned i = 0; i < 2; ++i) {
         const bool open = status.ventOpen[i];

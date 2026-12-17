@@ -148,6 +148,18 @@ void testFastRotation() {
     settings.setFastRotation(false);
     assert(settings.rotationSpeed == 100 && journal.save(cycle.snapshot()));
     assert(!journal.load().settings.fastRotation);
+
+    // The theme survives a save next to the other option bits.
+    settings.theme = themeCount;
+    assert(!settings.valid() && !journal.save(cycle.snapshot()));
+    settings.theme = 1;
+    settings.setFastRotation(true);
+    settings.rotationSpeed = 200;
+    assert(journal.save(cycle.snapshot()));
+    auto themed = journal.load();
+    assert(themed.settings.theme == 1 && themed.settings.fastRotation && themed.settings.rotationSpeed == 200);
+    settings.theme = 0;
+    assert(journal.save(cycle.snapshot()) && journal.load().settings.theme == 0);
 }
 
 void testNonStop() {
