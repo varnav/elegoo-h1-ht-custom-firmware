@@ -29,7 +29,7 @@ enum class Action : unsigned {
     fastRotation, nonStop,
     manualControl, spoolReverse, spoolStop, spoolForward, manualSpeed,
     exhaustOpen, exhaustClose, inletOpen, inletClose, manualFanOn, manualFanOff, manualFanSpeed,
-    manualFanPage, manualSpoolPage, manualVentsPage, themeDefault, themeAmber
+    manualFanPage, manualSpoolPage, manualVentsPage, themeDefault, themeAmber, language
 };
 
 struct Readings {
@@ -71,6 +71,8 @@ public:
     void updatePowerOnCountdown(unsigned seconds);
     // Selects the colour palette. Takes effect on the next screen rebuild, which this forces.
     void setTheme(unsigned theme);
+    // Selects English (0) or Russian (1) and forces a full rebuild, like setTheme().
+    void setLanguage(unsigned language);
     Action takeAction();
     unsigned sliderValue() const { return sliderValue_; }
 

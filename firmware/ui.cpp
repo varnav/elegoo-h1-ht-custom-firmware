@@ -1,4 +1,5 @@
 #include "ui.hpp"
+#include "translations.hpp"
 #include "version.hpp"
 
 #include <cstring>
@@ -34,6 +35,28 @@ unsigned accent = palettes[0].accent;
 unsigned ink = palettes[0].ink;
 unsigned muted = palettes[0].muted;
 unsigned amber = palettes[0].amber;
+// Set by Ui::setLanguage(). Russian text is looked up from the English literal.
+bool russian = false;
+
+const char* tr(const char* english) {
+    return russian ? translateRussian(english) : english;
+}
+
+// "Open" is also a button caption ("Открыть"); the state needs the adjective.
+const char* openState() {
+    return russian ? "Открыта" : "Open";
+}
+
+// Russian uses three plural forms for a count of seconds.
+const char* secondsWord(unsigned count) {
+    if (!russian) return count == 1 ? "second" : "seconds";
+    const auto lastTwo = count % 100;
+    const auto last = count % 10;
+    if (last == 1 && lastTwo != 11) return "секунду";
+    if (last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14)) return "секунды";
+    return "секунд";
+}
+
 constexpr char repositoryUrl[] = "https://github.com/lukashilverda/elegoo-h1-ht-custom-firmware";
 
 struct Rect { int x, y, width, height; };
@@ -74,7 +97,7 @@ lv_obj_t* text(lv_obj_t* parent, const char* value, int x, int y,
     lv_obj_remove_style_all(object);
     lv_obj_set_style_text_font(object, font, 0);
     lv_obj_set_style_text_color(object, lv_color_hex(color), 0);
-    lv_label_set_text(object, value);
+    lv_label_set_text(object, tr(value));
     if (width > 0) lv_obj_set_width(object, static_cast<lv_coord_t>(width));
     lv_obj_set_pos(object, static_cast<lv_coord_t>(x), static_cast<lv_coord_t>(y));
     return object;
@@ -138,6 +161,7 @@ void duration(char (&buffer)[24], unsigned seconds) {
 }
 
 void replace(lv_obj_t* label, const char* value) {
+    value = tr(value);
     if (label && std::strcmp(lv_label_get_text(label), value) != 0) lv_label_set_text(label, value);
 }
 
@@ -264,7 +288,7 @@ struct ScreenBuilder {
         const auto edit = active || cycle.nonStop() ? Action::none : Action::editCustom;
         char value[24];
         if (!cycle.nonStop() && cycle.settings.humidityTarget()) {
-            lv_snprintf(value, sizeof value, "Goal %u%% RH", cycle.settings.humidityTarget());
+            lv_snprintf(value, sizeof value, tr("Goal %u%% RH"), cycle.settings.humidityTarget());
             text(climate, value, 251, 93, &h1_font_14, muted);
         }
         targetTemperature(value, cycle.settings.targetCelsius(), cycle.settings.fahrenheit);
@@ -370,24 +394,26 @@ struct ScreenBuilder {
     void settings() {
         title("Settings");
         beginList({10, 55, 378, 260});
-        row(0, "Temperature unit", Action::units, cycle.settings.fahrenheit ? "°F" : "°C");
-        row(74, "Beeper settings", Action::sound, LV_SYMBOL_RIGHT);
-        row(148, "Display", Action::display, LV_SYMBOL_RIGHT);
-        ui.lid_ = toggle(222, "Lid open detection", cycle.cycleExists() ? Action::none : Action::lid,
+        // Each language names itself, so the row is readable whichever is active.
+        row(0, "Language", Action::language, cycle.settings.language ? "Русский" : "English");
+        row(74, "Temperature unit", Action::units, cycle.settings.fahrenheit ? "°F" : "°C");
+        row(148, "Beeper settings", Action::sound, LV_SYMBOL_RIGHT);
+        row(222, "Display", Action::display, LV_SYMBOL_RIGHT);
+        ui.lid_ = toggle(296, "Lid open detection", cycle.cycleExists() ? Action::none : Action::lid,
                          cycle.settings.lidDetection);
         const auto startup = cycle.settings.powerOnProfile;
         const char* startupName = startup == powerOnLast ? "Last program" :
                                   (cycle.settings.hasProfile(startup) ? profileName(startup, cycle.settings) : "Off");
-        auto* startupRow = row(296, "Start on power-on", Action::powerOnSettings, startupName);
+        auto* startupRow = row(370, "Start on power-on", Action::powerOnSettings, startupName);
         auto* startupValue = lv_obj_get_child(startupRow, 1);
         lv_obj_set_width(startupValue, 168);
         lv_label_set_long_mode(startupValue, LV_LABEL_LONG_DOT);
         lv_obj_set_style_text_align(startupValue, LV_TEXT_ALIGN_RIGHT, 0);
-        row(370, "Diagnostics", Action::diagnostics, LV_SYMBOL_RIGHT);
-        row(444, "Error log", Action::faultLog, LV_SYMBOL_RIGHT);
-        row(518, "Experimental", Action::experimental, LV_SYMBOL_RIGHT);
-        row(592, "Factory reset", Action::reset, LV_SYMBOL_RIGHT);
-        row(666, "About", Action::about, LV_SYMBOL_RIGHT);
+        row(444, "Diagnostics", Action::diagnostics, LV_SYMBOL_RIGHT);
+        row(518, "Error log", Action::faultLog, LV_SYMBOL_RIGHT);
+        row(592, "Experimental", Action::experimental, LV_SYMBOL_RIGHT);
+        row(666, "Factory reset", Action::reset, LV_SYMBOL_RIGHT);
+        row(740, "About", Action::about, LV_SYMBOL_RIGHT);
     }
 
     void spoolRotation() {
@@ -435,8 +461,8 @@ struct ScreenBuilder {
         button({14, 70, 452, 48}, "Off", Action::powerOnOff, profile == powerOnOff);
         button({14, 126, 452, 48}, "Continue last program", Action::powerOnLast, profile == powerOnLast);
         button({14, 182, 452, 48}, "Choose a startup preset", Action::choosePowerOnProfile, fixed);
-        char summary[88];
-        if (fixed) lv_snprintf(summary, sizeof summary, "Starts %s from the beginning when power is switched on.",
+        char summary[160]; // Cyrillic letters take two bytes.
+        if (fixed) lv_snprintf(summary, sizeof summary, tr("Starts %s from the beginning when power is switched on."),
                                profileName(profile, cycle.settings));
         text(root, profile == powerOnLast && cycle.settings.lastProgram.profile == powerOnOff ?
              "Run a drying cycle to set the last program." :
@@ -608,7 +634,7 @@ struct ScreenBuilder {
         lv_textarea_set_one_line(name, true);
         lv_textarea_set_max_length(name, profileNameLength);
         lv_textarea_set_accepted_chars(name, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 +_-./()");
-        lv_textarea_set_placeholder_text(name, "Preset name");
+        lv_textarea_set_placeholder_text(name, tr("Preset name"));
         if (context.draft) lv_textarea_set_text(name, context.draft->name);
         if (context.editingProfile) button({346, 67, 120, 48}, "Delete", Action::deleteProfile);
         if (context.draft) {
@@ -616,7 +642,7 @@ struct ScreenBuilder {
             targetTemperature(temp, context.draft->temperature, cycle.settings.fahrenheit);
             duration(time, context.draft->minutes * 60);
             if (context.draft->humidity) {
-                lv_snprintf(summary, sizeof summary, "%s   %s max   %u%% RH", temp, time, context.draft->humidity);
+                lv_snprintf(summary, sizeof summary, tr("%s   %s max   %u%% RH"), temp, time, context.draft->humidity);
             } else {
                 lv_snprintf(summary, sizeof summary, "%s   %s", temp, time);
             }
@@ -839,8 +865,9 @@ struct ScreenBuilder {
             if (history.heaterTenths(index) != FaultHistory::noTemperature) {
                 char value[24];
                 temperature(value, history.heaterTenths(index) * 10, cycle.settings.fahrenheit, true);
-                text(entry, "Heater at error", 12, 51, &h1_font_14, muted);
-                text(entry, value, 130, 51, &h1_font_14, muted);
+                char line[64];
+                lv_snprintf(line, sizeof line, tr("Heater at error: %s"), value);
+                text(entry, line, 12, 51, &h1_font_14, muted);
             }
         }
     }
@@ -900,9 +927,10 @@ struct ScreenBuilder {
         panel(root, {38, 33, 404, 254}, rail, 12);
         text(root, title, 58, 54, &h1_font_24, amber);
         text(root, message, 58, 99, &h1_font_16, ink, 361);
-        button({58, 224, 105, 44}, "Error log", Action::faultLog);
-        if (coolFan) button({171, 224, 126, 44}, "Manual fan", Action::coolFan);
-        button({304, 224, 116, 44}, "OK", Action::confirm, true);
+        // Wide enough for the Russian captions.
+        button({58, 224, 140, 44}, "Error log", Action::faultLog);
+        if (coolFan) button({206, 224, 110, 44}, "Manual fan", Action::coolFan);
+        button({324, 224, 96, 44}, "OK", Action::confirm, true);
     }
 
     lv_obj_t* modal(const char* title, const char* message, const char* confirm, const char* cancel = nullptr) {
@@ -963,6 +991,11 @@ void Ui::setTheme(unsigned theme) {
     muted = p.muted;
     amber = p.amber;
     // The kept navigation rail would show the old colours.
+    selectedTab_ = Action::none;
+}
+
+void Ui::setLanguage(unsigned language) {
+    russian = language == 1;
     selectedTab_ = Action::none;
 }
 
@@ -1080,8 +1113,8 @@ void Ui::show(Page page, const Cycle& cycle, const UiContext& context) {
                               completion == Completion::humidityTimeLimit && cycle.settings.humidityHoldMinutes() ?
                                   "Maximum time reached before the humidity hold completed." :
                               "The selected drying time has elapsed.";
-        char summary[144];
-        lv_snprintf(summary, sizeof summary, "%s\nAt chamber temperature: %u min.", message, cycle.effectiveSeconds() / 60);
+        char summary[256];
+        lv_snprintf(summary, sizeof summary, tr("%s\nAt chamber temperature: %u min."), tr(message), cycle.effectiveSeconds() / 60);
         b.modal("Cycle finished", summary, "Done");
         if (context.history && context.history->size()) b.button({74, 209, 158, 45}, "Drying graph", Action::graph);
         break;
@@ -1155,7 +1188,7 @@ void Ui::show(Page page, const Cycle& cycle, const UiContext& context) {
     case Page::recovery: {
         char time[24], message[96];
         duration(time, cycle.seconds());
-        lv_snprintf(message, sizeof message, "%s cycle with %s remaining.",
+        lv_snprintf(message, sizeof message, tr("%s cycle with %s remaining."),
                       profileName(cycle.settings.profile, cycle.settings), time);
         b.modal("Resume saved cycle?", message, "Resume", "Discard");
         break;
@@ -1239,12 +1272,12 @@ void Ui::updateVolume(unsigned volume) {
 void Ui::updatePowerOnCountdown(unsigned seconds) {
     if (!powerOnMessage_ || seconds == powerOnSeconds_) return;
     powerOnSeconds_ = seconds;
-    char message[112];
+    char message[192];
     if (seconds) {
-        lv_snprintf(message, sizeof message, "Starting program \"%s\" in %u %s.",
-                    powerOnProgram_, seconds, seconds == 1 ? "second" : "seconds");
+        lv_snprintf(message, sizeof message, tr("Starting program \"%s\" in %u %s."),
+                    powerOnProgram_, seconds, secondsWord(seconds));
     } else {
-        lv_snprintf(message, sizeof message, "Waiting to start \"%s\". Close the lid and wait for the sensors.",
+        lv_snprintf(message, sizeof message, tr("Waiting to start \"%s\". Close the lid and wait for the sensors."),
                     powerOnProgram_);
     }
     replace(powerOnMessage_, message);
@@ -1269,14 +1302,14 @@ void Ui::updateTest(const SelfTest& test) {
 }
 
 void Ui::updateManual(const ManualControl& manual) {
-    char line[48];
+    char line[96];
     constexpr const char* fanNames[]{"Off", "Starting", "Running", "No feedback, stopped", "Stopped after 10 min"};
     const auto fan = manual.fanStatus();
     replace(fanStatus_, fanNames[static_cast<unsigned>(fan)]);
     lv_snprintf(line, sizeof line, "%u%%", manual.fanDuty());
     replace(fanSpeed_, line);
     if (fan == FanStatus::running || fan == FanStatus::starting) {
-        lv_snprintf(line, sizeof line, "%s, %u%%", fanNames[static_cast<unsigned>(fan)], manual.fanDuty());
+        lv_snprintf(line, sizeof line, "%s, %u%%", tr(fanNames[static_cast<unsigned>(fan)]), manual.fanDuty());
         replace(manualRows_[0], line);
     } else {
         replace(manualRows_[0], fan == FanStatus::noFeedback ? "No feedback" : fan == FanStatus::timedOut ? "Stopped" : "Off");
@@ -1292,7 +1325,7 @@ void Ui::updateManual(const ManualControl& manual) {
         break;
     case SpoolStatus::turning:
         replace(spoolStatus_, reverse ? "Turning in reverse" : "Turning forward");
-        lv_snprintf(line, sizeof line, "%s, %u%%", reverse ? "Reverse" : "Forward", manual.speed());
+        lv_snprintf(line, sizeof line, "%s, %u%%", tr(reverse ? "Reverse" : "Forward"), manual.speed());
         replace(manualRows_[1], line);
         break;
     case SpoolStatus::timedOut:
@@ -1305,20 +1338,20 @@ void Ui::updateManual(const ManualControl& manual) {
     VentStatus vents[2];
     for (unsigned i = 0; i < 2; ++i) {
         vents[i] = manual.ventStatus(i);
-        replace(ventStatus_[i], ventNames[static_cast<unsigned>(vents[i])]);
+        replace(ventStatus_[i], vents[i] == VentStatus::open ? openState() : ventNames[static_cast<unsigned>(vents[i])]);
     }
     const auto& readings = manual.readings();
     if (readings.fanRpm < 0) {
         replace(fanRpm_, "--");
     } else {
-        lv_snprintf(line, sizeof line, "%d RPM", readings.fanRpm);
+        lv_snprintf(line, sizeof line, tr("%d RPM"), readings.fanRpm);
         replace(fanRpm_, line);
     }
-    replace(lidState_, readings.lidOpen ? "Open" : "Closed");
+    replace(lidState_, readings.lidOpen ? openState() : "Closed");
     for (unsigned i = 0; i < 2; ++i) {
         const auto drive = readings.ventDrive[i];
-        lv_snprintf(line, sizeof line, "Switch: %s    Motor: %s", readings.ventClosed[i] ? "closed" : "not closed",
-                    drive == VentTarget::open ? "opening" : drive == VentTarget::closed ? "closing" : "off");
+        lv_snprintf(line, sizeof line, tr("Switch: %s    Motor: %s"), tr(readings.ventClosed[i] ? "closed" : "not closed"),
+                    tr(drive == VentTarget::open ? "opening" : drive == VentTarget::closed ? "closing" : "off"));
         replace(ventDetail_[i], line);
     }
     const bool backClosed = vents[0] == VentStatus::closed;
@@ -1350,7 +1383,7 @@ void Ui::updateChart(const History& history, bool fahrenheit) {
     }
     char time[24], span[58];
     duration(time, (chartCount_ - 1) * chartInterval_);
-    lv_snprintf(span, sizeof span, "Elapsed  00:00  to  %s", time);
+    lv_snprintf(span, sizeof span, tr("Elapsed  00:00  to  %s"), time);
     replace(chartSpan_, span);
     lv_chart_refresh(chart_);
 }
@@ -1361,7 +1394,7 @@ void Ui::update(const Cycle& cycle, const Readings& values) {
         if (cycle.settings.rotation == Rotation::continuous) {
             lv_snprintf(value, sizeof value, "%u%%", cycle.settings.rotationSpeed);
         } else {
-            lv_snprintf(value, sizeof value, "%u x 1 min", cycle.settings.rotationRuns);
+            lv_snprintf(value, sizeof value, tr("%u x 1 min"), cycle.settings.rotationRuns);
         }
         replace(rotationValue_, value);
     }

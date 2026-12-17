@@ -77,6 +77,80 @@ bool hasLabel(lv_obj_t* object, const char* label) {
     return findLabel(object, label) != nullptr;
 }
 
+// Text that stays in Latin script in the Russian interface: names, codes and units.
+bool keepsLatin(const char* label) {
+    static const char* const allowed[]{"UART", "ELEGOO H1 HT", "lukashilverda.nl", "English", "OK", "PETG-CF",
+                                       "PLA matte", "PETG Matte", "PVA (176°F)", "PVA (113°F)", "H1 HT"};
+    for (const char* text : allowed) {
+        if (std::strcmp(label, text) == 0) return true;
+    }
+    for (const auto& preset : h1::cold::presets) {
+        if (std::strcmp(label, preset.name) == 0) return true;
+    }
+    return std::strncmp(label, "SPA001-MB", 9) == 0 || std::strncmp(label, "github.com/", 11) == 0;
+}
+
+bool overlaps(const lv_area_t& a, const lv_area_t& b) {
+    return a.x1 <= b.x2 && b.x1 <= a.x2 && a.y1 <= b.y2 && b.y1 <= a.y2;
+}
+
+// Counts labels that stick out of their parent or overlap a sibling label or button.
+unsigned layoutProblems(lv_obj_t* object, const char* page) {
+    unsigned found = 0;
+    const auto count = lv_obj_get_child_cnt(object);
+    for (unsigned i = 0; i < count; ++i) {
+        auto* child = lv_obj_get_child(object, static_cast<int>(i));
+        if (lv_obj_check_type(child, &lv_label_class) && *lv_label_get_text(child)) {
+            const auto& box = child->coords;
+            const auto& outer = object->coords;
+            if (box.x1 < outer.x1 || box.x2 > outer.x2 || box.x2 >= 480) {
+                std::fprintf(stderr, "Clipped on %s: \"%s\"\n", page, lv_label_get_text(child));
+                ++found;
+            }
+            for (unsigned j = 0; j < count; ++j) {
+                auto* other = lv_obj_get_child(object, static_cast<int>(j));
+                if (other == child || lv_obj_has_flag(other, LV_OBJ_FLAG_HIDDEN)) continue;
+                const bool label = lv_obj_check_type(other, &lv_label_class);
+                const bool button = lv_obj_has_flag(other, LV_OBJ_FLAG_CLICKABLE);
+                if ((label && j > i && *lv_label_get_text(other)) || (button && !label)) {
+                    if (overlaps(box, other->coords)) {
+                        std::fprintf(stderr, "Overlap on %s: \"%s\"\n", page, lv_label_get_text(child));
+                        ++found;
+                    }
+                }
+            }
+        }
+        found += layoutProblems(child, page);
+    }
+    return found;
+}
+
+// Counts labels that are still English: a run of three Latin letters and no Cyrillic.
+unsigned untranslatedLabels(lv_obj_t* object, const char* page) {
+    unsigned found = 0;
+    if (lv_obj_check_type(object, &lv_label_class)) {
+        const char* label = lv_label_get_text(object);
+        bool cyrillic = false;
+        unsigned run = 0, longest = 0;
+        for (const char* c = label; *c; ++c) {
+            const auto byte = static_cast<unsigned char>(*c);
+            if (byte == 0xd0 || byte == 0xd1) cyrillic = true;
+            run = (byte >= 'A' && byte <= 'Z') || (byte >= 'a' && byte <= 'z') ? run + 1 : 0;
+            if (run > longest) longest = run;
+        }
+        const auto length = std::strlen(label);
+        const bool unit = length > 2 && label[length - 2] == ' ' && label[length - 1] == 'h';
+        if (!cyrillic && (longest >= 3 || unit) && !keepsLatin(label)) {
+            std::fprintf(stderr, "Untranslated on %s: \"%s\"\n", page, label);
+            ++found;
+        }
+    }
+    for (unsigned i = 0; i < lv_obj_get_child_cnt(object); ++i) {
+        found += untranslatedLabels(lv_obj_get_child(object, static_cast<int>(i)), page);
+    }
+    return found;
+}
+
 void checkProfileSelection(lv_obj_t* selected, lv_obj_t* other) {
     assert(hasLabel(selected, LV_SYMBOL_OK) && !hasLabel(other, LV_SYMBOL_OK));
     assert(lv_obj_get_style_bg_color(selected, 0).full == lv_obj_get_style_bg_color(other, 0).full);
@@ -428,12 +502,17 @@ int main(int argc, char* argv[]) {
 
     ui.show(Page::settings, cycle);
     tick();
-    tap(ui, 243, 87, Action::units);
-    tap(ui, 243, 161, Action::sound);
-    tap(ui, 243, 235, Action::display);
-    tap(ui, 390, 303, Action::lid);
+    assert(hasLabel(lv_scr_act(), "Language") && hasLabel(lv_scr_act(), "English"));
+    tap(ui, 243, 87, Action::language);
+    tap(ui, 243, 161, Action::units);
+    tap(ui, 243, 235, Action::sound);
+    tap(ui, 243, 300, Action::display);
     auto* settings = lv_obj_get_child(lv_obj_get_child(lv_scr_act(), -1), -1);
-    auto* powerOn = lv_obj_get_child(settings, 4);
+    auto* lidRow = lv_obj_get_child(settings, 4);
+    lv_obj_scroll_to_view(lidRow, LV_ANIM_OFF);
+    tick();
+    tap(ui, 390, (lidRow->coords.y1 + lidRow->coords.y2) / 2, Action::lid);
+    auto* powerOn = lv_obj_get_child(settings, 5);
     assert(hasLabel(powerOn, "Off"));
     lv_obj_scroll_to_view(powerOn, LV_ANIM_OFF);
     tick();
@@ -447,7 +526,7 @@ int main(int argc, char* argv[]) {
         ui.show(Page::settings, cycle);
         tick();
         auto* menu = lv_obj_get_child(lv_obj_get_child(lv_scr_act(), -1), -1);
-        auto* row = lv_obj_get_child(menu, 4);
+        auto* row = lv_obj_get_child(menu, 5);
         auto* label = lv_obj_get_child(row, 0);
         auto* value = lv_obj_get_child(row, 1);
         assert(hasLabel(row, name));
@@ -500,9 +579,9 @@ int main(int argc, char* argv[]) {
     ui.show(Page::settings, cycle);
     tick();
     auto* settingsList = lv_obj_get_child(lv_obj_get_child(lv_scr_act(), -1), -1);
-    assert(hasLabel(lv_obj_get_child(settingsList, 5), "Diagnostics"));
-    assert(hasLabel(lv_obj_get_child(settingsList, 6), "Error log"));
-    auto* experimental = lv_obj_get_child(settingsList, 7);
+    assert(hasLabel(lv_obj_get_child(settingsList, 6), "Diagnostics"));
+    assert(hasLabel(lv_obj_get_child(settingsList, 7), "Error log"));
+    auto* experimental = lv_obj_get_child(settingsList, 8);
     assert(hasLabel(experimental, "Experimental"));
     lv_obj_scroll_to_view(experimental, LV_ANIM_OFF);
     tick();
@@ -808,6 +887,48 @@ int main(int argc, char* argv[]) {
     dryingPreview.update(example, {6450, 260, 6500, true, true, lv_tick_get()});
     assert(hasLabel(lv_scr_act(), "65 °C") && hasLabel(lv_scr_act(), "26 %RH"));
     saveFrame(output, "home-drying");
+
+    // Russian: render every page, save it for review and report any English left behind.
+    {
+        Ui russianUi;
+        russianUi.setLanguage(1);
+        UiContext full{&custom, &faults, &service, &history};
+        full.manual = &manual;
+        unsigned untranslated = 0;
+        char name[24];
+        for (unsigned page = 0; page <= static_cast<unsigned>(Page::manualVents); ++page) {
+            russianUi.show(static_cast<Page>(page), cycle, full);
+            russianUi.update(cycle, sample);
+            if (static_cast<Page>(page) == Page::selfTest) russianUi.updateTest(service);
+            if (static_cast<Page>(page) >= Page::manualControl) russianUi.updateManual(manual);
+            std::snprintf(name, sizeof name, "ru-%02u", page);
+            saveFrame(output, name);
+            untranslated += untranslatedLabels(lv_scr_act(), name) + layoutProblems(lv_scr_act(), name);
+        }
+        // The longest manual-control states.
+        ManualControl busy;
+        busy.open();
+        busy.fan(true, 0);
+        busy.setFanDuty(100);
+        busy.spool(SpoolCommand::forward, 0);
+        busy.setSpeed(100, 100);
+        busy.vent(2, h1::VentTarget::open, 0);
+        busy.update(2000, true, 0, 0, 1);
+        UiContext busyContext{};
+        busyContext.manual = &busy;
+        for (auto page : {Page::manualControl, Page::manualFan, Page::manualSpool, Page::manualVents}) {
+            russianUi.show(page, cycle, busyContext);
+            std::snprintf(name, sizeof name, "ru-busy-%u", static_cast<unsigned>(page));
+            saveFrame(output, name);
+            untranslated += untranslatedLabels(lv_scr_act(), name) + layoutProblems(lv_scr_act(), name);
+        }
+        russianUi.show(Page::home, example);
+        russianUi.update(example, {6450, 260, 6500, true, true, lv_tick_get()});
+        saveFrame(output, "ru-home-drying");
+        untranslated += untranslatedLabels(lv_scr_act(), "ru-home-drying");
+        assert(untranslated == 0);
+        russianUi.setLanguage(0);
+    }
 
     lv_mem_monitor_t memory{};
     lv_mem_monitor(&memory);

@@ -210,6 +210,7 @@ public:
         journal_(journal), sensors_(sensors), cycle_(saved), faults_(journal.faults()), watchdogReady_(watchdogReady),
         powerOn_(powerOn) {
         ui_.setTheme(cycle_.settings.theme);
+        ui_.setLanguage(cycle_.settings.language);
         go(Page::boot);
     }
 
@@ -1037,6 +1038,13 @@ private:
         case Action::display: go(Page::display); break;
         case Action::displayTimeout:
             cycle_.settings.displayTimeout = ui_.sliderValue();
+            deferSave(now);
+            break;
+        case Action::language:
+            if (page_ != Page::settings) break;
+            cycle_.settings.language = cycle_.settings.language ? 0u : 1u;
+            ui_.setLanguage(cycle_.settings.language);
+            go(Page::settings);
             deferSave(now);
             break;
         case Action::themeDefault:

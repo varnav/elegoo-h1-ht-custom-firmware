@@ -160,6 +160,16 @@ void testFastRotation() {
     assert(themed.settings.theme == 1 && themed.settings.fastRotation && themed.settings.rotationSpeed == 200);
     settings.theme = 0;
     assert(journal.save(cycle.snapshot()) && journal.load().settings.theme == 0);
+
+    // So does the language.
+    settings.language = languageCount;
+    assert(!settings.valid());
+    settings.language = 1;
+    assert(journal.save(cycle.snapshot()));
+    themed = journal.load();
+    assert(themed.settings.language == 1 && themed.settings.theme == 0 && themed.settings.rotationSpeed == 200);
+    settings.language = 0;
+    assert(journal.save(cycle.snapshot()) && journal.load().settings.language == 0);
 }
 
 void testNonStop() {

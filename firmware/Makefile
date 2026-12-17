@@ -13,7 +13,7 @@ PACKAGE ?= $(BUILD)/ELEGOO_H1_HT_Beta_$(VERSION)_build$(BUILD_NUMBER).zip
 LVGL_DIR ?= ../lvgl
 NEWLIB_SYSROOT ?=
 REFERENCE := drivers
-APP := app.cpp ui.cpp cold_outputs.cpp cycle.cpp service.cpp fan_warmup.cpp storage.cpp journal_flash.cpp uart.cpp
+APP := app.cpp ui.cpp translations.cpp cold_outputs.cpp cycle.cpp service.cpp fan_warmup.cpp storage.cpp journal_flash.cpp uart.cpp
 HAL := board.cpp i2c.cpp sensors.cpp humidity_sensor.cpp vent_control.cpp heat_control.cpp $(patsubst $(REFERENCE)/%,%,$(wildcard $(REFERENCE)/hal/*.cpp))
 LVGL_C := $(shell cd "$(LVGL_DIR)" 2>/dev/null && find src -name '*.c' | LC_ALL=C sort)
 LV_CONF := -I. -isystem $(LVGL_DIR) -DLV_CONF_INCLUDE_SIMPLE
@@ -96,9 +96,9 @@ $(BUILD)/cycle_test: $(HOST_CYCLE_SOURCES) $(HOST_CYCLE_HEADERS)
 test: $(BUILD)/cycle_test
 	"$<"
 
-$(BUILD)/ui_test: ui_test.cpp ui.cpp cycle.cpp service.cpp storage.cpp $(HOST_LVGL) $(HOST_FONTS) ui.hpp cycle.hpp
+$(BUILD)/ui_test: ui_test.cpp ui.cpp translations.cpp cycle.cpp service.cpp storage.cpp $(HOST_LVGL) $(HOST_FONTS) ui.hpp cycle.hpp
 	$(HOST_CXX) -std=c++17 $(COMMON) $(LV_CONF) -I$(REFERENCE) \
-		ui_test.cpp ui.cpp cycle.cpp service.cpp storage.cpp $(HOST_LVGL) $(HOST_FONTS) -Wl,--gc-sections -o $@
+		ui_test.cpp ui.cpp translations.cpp cycle.cpp service.cpp storage.cpp $(HOST_LVGL) $(HOST_FONTS) -Wl,--gc-sections -o $@
 
 preview: $(BUILD)/ui_test
 	"$<" "$(BUILD)"
