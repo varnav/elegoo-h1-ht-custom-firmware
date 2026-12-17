@@ -255,6 +255,10 @@ struct ScreenBuilder {
         text(climate, "Heater", 62, 34, &lv_font_montserrat_14, muted);
         text(climate, "Humidity", 251, 34, &lv_font_montserrat_14, muted);
         ui.chamber_ = text(climate, "--", 62, 54, &lv_font_montserrat_24);
+        // Chamber air from the humidity sensor, level with the humidity goal on the right.
+        // "Chamber" in Montserrat 14 ends near x = 128; leave an 8 px gap.
+        text(climate, "Chamber", 62, 93, &lv_font_montserrat_14, muted);
+        ui.homeChamber_ = text(climate, "--", 136, 93, &lv_font_montserrat_14);
         ui.humidity_ = text(climate, "--", 251, 54, &lv_font_montserrat_24);
         const bool active = cycle.cycleExists();
         const auto edit = active || cycle.nonStop() ? Action::none : Action::editCustom;
@@ -1018,7 +1022,7 @@ void Ui::show(Page page, const Cycle& cycle, const UiContext& context) {
         }
     }
     if (destination != Action::none) selectTab(destination);
-    chamber_ = humidity_ = thermistor_ = time_ = progress_ = nullptr;
+    chamber_ = homeChamber_ = humidity_ = thermistor_ = time_ = progress_ = nullptr;
     temperatureSlider_ = fanValue_ = rotationValue_ = lid_ = manualFan_ = homeAction_ = nullptr;
     filamentReminder_ = nullptr;
     humidityHoldSlider_ = humidityHoldLabel_ = nullptr;
@@ -1399,6 +1403,15 @@ void Ui::update(const Cycle& cycle, const Readings& values) {
                 temperature(buffer, values.chamberHundredths, fahrenheit, values.chamberValid);
             }
             replace(chamber_, buffer);
+        }
+        if (homeChamber_ && (unitChanged || airChanged)) {
+            if (values.chamberValid) {
+                const int t = inChosenUnit(values.chamberHundredths, fahrenheit);
+                lv_snprintf(buffer, sizeof buffer, "%d °%c", (t + (t >= 0 ? 50 : -50)) / 100, fahrenheit ? 'F' : 'C');
+                replace(homeChamber_, buffer);
+            } else {
+                replace(homeChamber_, "--");
+            }
         }
         if (humidity_ && (chamberChanged || displayed_.humidityTenths != values.humidityTenths)) {
             if (values.chamberValid) {

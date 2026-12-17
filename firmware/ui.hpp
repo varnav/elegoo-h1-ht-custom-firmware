@@ -100,6 +100,7 @@ private:
     int displayedHomeTemperature_ = 0;
     bool displayedFahrenheit_ = false;
     lv_obj_t* chamber_ = nullptr;
+    lv_obj_t* homeChamber_ = nullptr; // Chamber air under the heater reading on Home.
     lv_obj_t* humidity_ = nullptr;
     lv_obj_t* thermistor_ = nullptr;
     lv_obj_t* time_ = nullptr;

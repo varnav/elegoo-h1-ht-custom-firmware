@@ -85,6 +85,8 @@ Manual control, including reverse rotation, has been checked on a physical dryer
 
 ### Theme
 
+The home screen shows the heater temperature in large type with the chamber air temperature beneath it.
+
 **Settings → Display → Theme** switches between the default blue look and **Amber**, a warm sodium street-lamp yellow on dark brown. The change applies at once and is saved with the other settings. Older firmware ignores the setting and shows the default look.
 
 ### Experimental features

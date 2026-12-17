@@ -126,6 +126,9 @@ int main(int argc, char* argv[]) {
     ui.show(Page::home, cycle);
     ui.update(cycle, sample);
     assert(hasLabel(lv_scr_act(), "27 °C") && hasLabel(lv_scr_act(), "19 %RH"));
+    assert(hasLabel(lv_scr_act(), "Chamber") && hasLabel(lv_scr_act(), "23 °C"));
+    tick();
+    assert(findLabel(lv_scr_act(), "Chamber")->coords.x2 + 4 < findLabel(lv_scr_act(), "23 °C")->coords.x1);
     auto* nav = lv_obj_get_child(lv_scr_act(), 0);
     for (unsigned i = 0; i < 3; ++i) {
         auto* tab = lv_obj_get_child(nav, i);
