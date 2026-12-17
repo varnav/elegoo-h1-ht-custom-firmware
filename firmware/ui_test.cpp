@@ -133,7 +133,7 @@ int main(int argc, char* argv[]) {
     for (unsigned i = 0; i < 3; ++i) {
         auto* tab = lv_obj_get_child(nav, i);
         assert(lv_obj_get_child_cnt(tab) == 1);
-        assert(lv_obj_get_style_text_font(lv_obj_get_child(tab, 0), 0) == &lv_font_montserrat_24);
+        assert(lv_obj_get_style_text_font(lv_obj_get_child(tab, 0), 0) == &h1_font_24);
     }
     saveFrame(output, "home");
     pixelsFlushed = flushWindows = 0;

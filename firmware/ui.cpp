@@ -69,7 +69,7 @@ lv_obj_t* panel(lv_obj_t* parent, Rect rect, unsigned color, int radius = 0) {
 }
 
 lv_obj_t* text(lv_obj_t* parent, const char* value, int x, int y,
-               const lv_font_t* font = &lv_font_montserrat_16, unsigned color = ink, int width = 0) {
+               const lv_font_t* font = &h1_font_16, unsigned color = ink, int width = 0) {
     auto* object = lv_label_create(parent);
     lv_obj_remove_style_all(object);
     lv_obj_set_style_text_font(object, font, 0);
@@ -181,7 +181,7 @@ struct ScreenBuilder {
         auto* object = panel(parent ? parent : root, rect, primary ? accent : inactive, 8);
         bind(object, action);
         if (primary) lv_obj_set_style_bg_color(object, lv_color_hex(palette->accentPressed), LV_STATE_PRESSED);
-        lv_obj_center(text(object, caption, 0, 0, &lv_font_montserrat_16, primary ? background : ink));
+        lv_obj_center(text(object, caption, 0, 0, &h1_font_16, primary ? background : ink));
         return object;
     }
 
@@ -192,19 +192,19 @@ struct ScreenBuilder {
             auto* tab = panel(bar, {7, 23 + static_cast<int>(i) * 98, 60, 76}, rail, 8);
             ui.tabs_[i] = tab;
             bind(tab, link.action);
-            lv_obj_center(text(tab, link.icon, 0, 0, &lv_font_montserrat_24, muted));
+            lv_obj_center(text(tab, link.icon, 0, 0, &h1_font_24, muted));
         }
     }
 
     void title(const char* name) {
-        text(root, name, 16, 18, &lv_font_montserrat_24);
+        text(root, name, 16, 18, &h1_font_24);
     }
 
     lv_obj_t* reading(Rect rect, const char* caption, Action action = Action::none) {
         auto* box = panel(root, rect, card, 9);
         if (action != Action::none) bind(box, action);
-        text(box, caption, 12, 10, &lv_font_montserrat_14, muted);
-        return text(box, "--", 12, 29, &lv_font_montserrat_24, accent);
+        text(box, caption, 12, 10, &h1_font_14, muted);
+        return text(box, "--", 12, 29, &h1_font_24, accent);
     }
 
     enum class Icon { thermometer, drop, clock, spool };
@@ -218,7 +218,7 @@ struct ScreenBuilder {
             for (int dy = 0; dy < 12; dy += 5) panel(disc, {26, 10 + dy, 4, 2}, glyph, 1);
             break;
         case Icon::drop:
-            lv_obj_center(text(disc, LV_SYMBOL_TINT, 0, 0, &lv_font_montserrat_24, glyph));
+            lv_obj_center(text(disc, LV_SYMBOL_TINT, 0, 0, &h1_font_24, glyph));
             break;
         case Icon::clock:
             panel(disc, {8, 8, 26, 26}, glyph, 13);
@@ -238,8 +238,8 @@ struct ScreenBuilder {
         auto* box = panel(root, {x, y, 181, 78}, card, 15);
         if (action != Action::none) bind(box, action);
         badge(box, 8, 18, icon, inactive, ink);
-        text(box, name, 57, 15, &lv_font_montserrat_14, muted);
-        return text(box, "--", 57, 37, &lv_font_montserrat_16);
+        text(box, name, 57, 15, &h1_font_14, muted);
+        return text(box, "--", 57, 37, &h1_font_16);
     }
 
     void home() {
@@ -252,20 +252,20 @@ struct ScreenBuilder {
         bind(climate, Action::chamber);
         badge(climate, 12, 41, Icon::thermometer, palette->hotBase, palette->hotGlyph);
         badge(climate, 201, 41, Icon::drop, palette->wetBase, palette->wetGlyph);
-        text(climate, "Heater", 62, 34, &lv_font_montserrat_14, muted);
-        text(climate, "Humidity", 251, 34, &lv_font_montserrat_14, muted);
-        ui.chamber_ = text(climate, "--", 62, 54, &lv_font_montserrat_24);
+        text(climate, "Heater", 62, 34, &h1_font_14, muted);
+        text(climate, "Humidity", 251, 34, &h1_font_14, muted);
+        ui.chamber_ = text(climate, "--", 62, 54, &h1_font_24);
         // Chamber air from the humidity sensor, level with the humidity goal on the right.
         // "Chamber" in Montserrat 14 ends near x = 128; leave an 8 px gap.
-        text(climate, "Chamber", 62, 93, &lv_font_montserrat_14, muted);
-        ui.homeChamber_ = text(climate, "--", 136, 93, &lv_font_montserrat_14);
-        ui.humidity_ = text(climate, "--", 251, 54, &lv_font_montserrat_24);
+        text(climate, "Chamber", 62, 93, &h1_font_14, muted);
+        ui.homeChamber_ = text(climate, "--", 136, 93, &h1_font_14);
+        ui.humidity_ = text(climate, "--", 251, 54, &h1_font_24);
         const bool active = cycle.cycleExists();
         const auto edit = active || cycle.nonStop() ? Action::none : Action::editCustom;
         char value[24];
         if (!cycle.nonStop() && cycle.settings.humidityTarget()) {
             lv_snprintf(value, sizeof value, "Goal %u%% RH", cycle.settings.humidityTarget());
-            text(climate, value, 251, 93, &lv_font_montserrat_14, muted);
+            text(climate, value, 251, 93, &h1_font_14, muted);
         }
         targetTemperature(value, cycle.settings.targetCelsius(), cycle.settings.fahrenheit);
         replace(homeTile(10, 145, Icon::thermometer, "Set temp",
@@ -285,14 +285,14 @@ struct ScreenBuilder {
         lv_obj_set_style_border_width(play, 2, 0);
         lv_obj_set_style_border_color(play, lv_color_hex(accent), 0);
         lv_obj_set_style_text_color(lv_obj_get_child(play, 0), lv_color_hex(accent), 0);
-        lv_obj_set_style_text_font(lv_obj_get_child(play, 0), &lv_font_montserrat_24, 0);
+        lv_obj_set_style_text_font(lv_obj_get_child(play, 0), &h1_font_24, 0);
         if (active) {
             ui.homeAction_ = play;
             ui.updateHomeAction(cycle);
             auto* stop = button({299, 233, 85, 78}, LV_SYMBOL_STOP, Action::stop);
             lv_obj_set_style_radius(stop, 15, 0);
             lv_obj_set_style_text_color(lv_obj_get_child(stop, 0), lv_color_hex(0xff827c), 0);
-            lv_obj_set_style_text_font(lv_obj_get_child(stop, 0), &lv_font_montserrat_24, 0);
+            lv_obj_set_style_text_font(lv_obj_get_child(stop, 0), &h1_font_24, 0);
         }
     }
 
@@ -300,7 +300,7 @@ struct ScreenBuilder {
         auto* item = panel(root, {2, y, 366, height}, card, 12);
         if (action != Action::none) bind(item, action);
         lv_obj_align(text(item, name, 0, 0), LV_ALIGN_LEFT_MID, 14, 0);
-        if (value) lv_obj_align(text(item, value, 0, 0, &lv_font_montserrat_16, muted),
+        if (value) lv_obj_align(text(item, value, 0, 0, &h1_font_16, muted),
                                 LV_ALIGN_RIGHT_MID, -15, 0);
         return item;
     }
@@ -349,7 +349,7 @@ struct ScreenBuilder {
         ui.optionsEditable_ = cycle.optionsEditable();
         ui.optionsRunning_ = cycle.running();
         if (ui.optionsRunning_) {
-            auto* hint = text(root, "Pause to change options", 0, 0, &lv_font_montserrat_14, muted);
+            auto* hint = text(root, "Pause to change options", 0, 0, &h1_font_14, muted);
             lv_obj_align(hint, LV_ALIGN_TOP_RIGHT, -16, 24);
         }
         beginList({10, 55, 378, 260});
@@ -399,7 +399,7 @@ struct ScreenBuilder {
         if (mode != Rotation::off) {
             auto* field = panel(root, {14, 204, 452, 58}, card, 10);
             text(field, mode == Rotation::continuous ? "Rotation speed" : "Runs per 10 min", 14, 6);
-            ui.rotationValue_ = text(field, "", 0, 0, &lv_font_montserrat_16, accent);
+            ui.rotationValue_ = text(field, "", 0, 0, &h1_font_16, accent);
             lv_obj_align(ui.rotationValue_, LV_ALIGN_TOP_RIGHT, -14, 6);
             if (mode == Rotation::continuous) {
                 slider(field, {25, 40, 402, 8}, 0, (cycle.settings.rotationLimit() - minRotationSpeed) / rotationSpeedStep,
@@ -424,7 +424,7 @@ struct ScreenBuilder {
             ui.manualFan_ = slider(field, {30, 63, 392, 10}, 0, 100,
                                     static_cast<int>(cycle.manualFanDuty()), Action::manualFan);
         } else {
-            text(field, "Automatic", 340, 22, &lv_font_montserrat_16, muted);
+            text(field, "Automatic", 340, 22, &h1_font_16, muted);
         }
     }
 
@@ -443,7 +443,7 @@ struct ScreenBuilder {
              profile == powerOnLast ? "Resumes an interrupted cycle or starts the last program again." :
              fixed ? summary :
              "Choose what the dryer should do when power is switched on.",
-             16, 247, &lv_font_montserrat_16, muted, 446);
+             16, 247, &h1_font_16, muted, 446);
     }
 
     void experimental() {
@@ -460,7 +460,7 @@ struct ScreenBuilder {
         toggle(370, "Non-stop drying", cycle.phase() == Phase::idle ? Action::nonStop : Action::none,
                cycle.nonStop());
         text(root, "Set speed under Spool rotation > Continuous. Non-stop skips time and humidity limits for one run.",
-             12, 447, &lv_font_montserrat_14, muted, 346);
+             12, 447, &h1_font_14, muted, 346);
     }
 
     void filament() {
@@ -481,20 +481,20 @@ struct ScreenBuilder {
             const bool selected = profile == selectedProfile;
             auto* item = panel(root, {x, y, 218, 68}, card, 12);
             bind(item, static_cast<Action>(static_cast<unsigned>(Action::presetBase) + profile));
-            auto* nameLabel = text(item, name, 13, 8, &lv_font_montserrat_16, ink, 171);
+            auto* nameLabel = text(item, name, 13, 8, &h1_font_16, ink, 171);
             lv_label_set_long_mode(nameLabel, LV_LABEL_LONG_DOT);
             char value[24];
             targetTemperature(value, temperature, cycle.settings.fahrenheit);
-            text(item, value, 13, 31, &lv_font_montserrat_24);
+            text(item, value, 13, 31, &h1_font_24);
             if (humidity) {
                 lv_snprintf(value, sizeof value, "%u%% RH", humidity);
-                text(item, value, 97, 38, &lv_font_montserrat_14, muted);
+                text(item, value, 97, 38, &h1_font_14, muted);
             }
-            if (selected) text(item, LV_SYMBOL_OK, 192, 8, &lv_font_montserrat_16, accent);
+            if (selected) text(item, LV_SYMBOL_OK, 192, 8, &h1_font_16, accent);
             if (edit != Action::none) {
                 auto* editButton = button({159, 29, 52, 34}, "Edit", edit, false, item);
                 lv_obj_set_ext_click_area(editButton, 4);
-                lv_obj_set_style_text_font(lv_obj_get_child(editButton, 0), &lv_font_montserrat_14, 0);
+                lv_obj_set_style_text_font(lv_obj_get_child(editButton, 0), &h1_font_14, 0);
             }
         };
         if (!context.namedProfiles) {
@@ -513,12 +513,12 @@ struct ScreenBuilder {
             entry(profile.name, profile.temperature > limit ? limit : profile.temperature, profile.humidity,
                   firstSavedProfile + i, edit);
         }
-        if (visible == 0) text(root, "No saved profiles yet.", 14, 22, &lv_font_montserrat_16, muted);
+        if (visible == 0) text(root, "No saved profiles yet.", 14, 22, &h1_font_16, muted);
     }
 
     void backPanel(const char* caption) {
         button({14, 12, 107, 44}, LV_SYMBOL_LEFT "  Back", Action::back);
-        text(root, caption, 138, 20, &lv_font_montserrat_24);
+        text(root, caption, 138, 20, &h1_font_24);
     }
 
     void programField(Rect rect, const char* caption, int min, int max, Action action,
@@ -526,7 +526,7 @@ struct ScreenBuilder {
         auto* box = panel(root, rect, card, 12);
         const bool compact = rect.height <= 65;
         text(box, caption, 16, compact ? 8 : 14);
-        label = text(box, "--", 0, 0, &lv_font_montserrat_24, accent);
+        label = text(box, "--", 0, 0, &h1_font_24, accent);
         lv_obj_align(label, LV_ALIGN_TOP_RIGHT, -16, compact ? 5 : 12);
         const int bottom = compact ? 20 : 33;
         track = slider(box, {24, rect.height - bottom, rect.width - 48, 10}, min, max, min, action);
@@ -538,7 +538,7 @@ struct ScreenBuilder {
 
     void quickTemperature() {
         backPanel("Set temperature");
-        text(root, "Autosave", 380, 26, &lv_font_montserrat_14, muted);
+        text(root, "Autosave", 380, 26, &h1_font_14, muted);
         programField({14, 89, 452, 138}, "Target temperature", 0, maxTemperatureStep(),
                      Action::setTemperature, ui.customTemperature_, ui.temperatureSlider_);
         const Filament fallback{{}, cycle.settings.targetCelsius()};
@@ -548,7 +548,7 @@ struct ScreenBuilder {
     void customSettings(bool named) {
         backPanel(named ? "Edit preset" : "Custom drying");
         if (named) button({326, 12, 140, 44}, "Name preset", Action::confirm, true);
-        else text(root, "Autosave", 380, 26, &lv_font_montserrat_14, muted);
+        else text(root, "Autosave", 380, 26, &h1_font_14, muted);
         const Filament fallback{{}, cycle.settings.customTemperature, cycle.settings.customMinutes, cycle.settings.customHumidity, cycle.settings.customHumidityHoldMinutes};
         const auto& draft = context.draft ? *context.draft : fallback;
         button({14, 65, 222, 43}, "Timed drying", Action::timedMode, draft.humidity == 0);
@@ -563,7 +563,7 @@ struct ScreenBuilder {
         auto* timeField = panel(root, {0, timeY, 442, fieldHeight}, card, 12);
         bind(timeField, Action::chooseDuration);
         lv_obj_align(text(timeField, timeLabel, 0, 0), LV_ALIGN_LEFT_MID, 16, 0);
-        ui.customTime_ = text(timeField, "", 0, 0, &lv_font_montserrat_24, accent);
+        ui.customTime_ = text(timeField, "", 0, 0, &h1_font_24, accent);
         lv_obj_align(ui.customTime_, LV_ALIGN_RIGHT_MID, -48, 0);
         lv_obj_align(text(timeField, LV_SYMBOL_RIGHT, 0, 0), LV_ALIGN_RIGHT_MID, -16, 0);
         if (draft.humidity) {
@@ -581,7 +581,7 @@ struct ScreenBuilder {
         auto* field = panel(root, {14, 72, 452, 95}, card, 12);
         button({10, 20, 98, 56}, "-30 min", Action::shorterTime, false, field);
         button({344, 20, 98, 56}, "+30 min", Action::longerTime, false, field);
-        ui.customTime_ = text(field, "", 0, 0, &lv_font_montserrat_24, accent);
+        ui.customTime_ = text(field, "", 0, 0, &h1_font_24, accent);
         lv_obj_center(ui.customTime_);
         static constexpr const char* labels[]{"8 h", "24 h", "48 h", "72 h", "96 h"};
         static constexpr Action choices[]{Action::time8h, Action::time24h, Action::time48h,
@@ -620,7 +620,7 @@ struct ScreenBuilder {
             } else {
                 lv_snprintf(summary, sizeof summary, "%s   %s", temp, time);
             }
-            ui.nameSummary_ = text(root, summary, 15, 124, &lv_font_montserrat_14, muted);
+            ui.nameSummary_ = text(root, summary, 15, 124, &h1_font_14, muted);
         }
 
         auto* keys = lv_keyboard_create(root);
@@ -664,11 +664,11 @@ struct ScreenBuilder {
             const auto index = static_cast<int>(i);
             auto* entry = panel(root, {14 + (index % 2) * 228, 68 + (index / 2) * 44, 222, 39}, card, 7);
             bind(entry, static_cast<Action>(static_cast<unsigned>(Action::testBase) + i));
-            lv_obj_align(text(entry, testNames[i], 0, 0, &lv_font_montserrat_14), LV_ALIGN_LEFT_MID, 8, 0);
-            ui.testRows_[i] = text(entry, "", 0, 0, &lv_font_montserrat_14, accent);
+            lv_obj_align(text(entry, testNames[i], 0, 0, &h1_font_14), LV_ALIGN_LEFT_MID, 8, 0);
+            ui.testRows_[i] = text(entry, "", 0, 0, &h1_font_14, accent);
             lv_obj_align(ui.testRows_[i], LV_ALIGN_RIGHT_MID, -7, 0);
         }
-        ui.testPrompt_ = text(root, "Select a component to test.", 14, 247, &lv_font_montserrat_14, muted, 452);
+        ui.testPrompt_ = text(root, "Select a component to test.", 14, 247, &h1_font_14, muted, 452);
         ui.testYes_ = button({242, 275, 109, 39}, "Yes", Action::testPassed, true);
         ui.testNo_ = button({357, 275, 109, 39}, "No", Action::testFailed);
         if (context.test) ui.updateTest(*context.test);
@@ -682,13 +682,13 @@ struct ScreenBuilder {
             const auto index = static_cast<int>(i);
             auto* entry = panel(root, {14 + (index % 2) * 228, 68 + (index / 2) * 44, 222, 39}, card, 7);
             bind(entry, pages[i]);
-            lv_obj_align(text(entry, names[i], 0, 0, &lv_font_montserrat_14), LV_ALIGN_LEFT_MID, 8, 0);
-            ui.manualRows_[i] = text(entry, "", 0, 0, &lv_font_montserrat_14, accent);
+            lv_obj_align(text(entry, names[i], 0, 0, &h1_font_14), LV_ALIGN_LEFT_MID, 8, 0);
+            ui.manualRows_[i] = text(entry, "", 0, 0, &h1_font_14, accent);
             lv_obj_align(ui.manualRows_[i], LV_ALIGN_RIGHT_MID, -7, 0);
         }
         text(root, "Lid detection is bypassed, so keep clear of the spool. The fan, spool and vents keep "
              "running between these pages. Leaving Manual control stops them and closes the vents.",
-             14, 163, &lv_font_montserrat_14, muted, 452);
+             14, 163, &h1_font_14, muted, 452);
         if (context.manual) ui.updateManual(*context.manual);
     }
 
@@ -709,14 +709,14 @@ struct ScreenBuilder {
     // One live sensor reading at the bottom of the fan and spool pages.
     lv_obj_t* manualSensorCard(const char* caption) {
         auto* field = panel(root, {14, 260, 452, 48}, card, 10);
-        lv_obj_align(text(field, caption, 0, 0, &lv_font_montserrat_14, muted), LV_ALIGN_LEFT_MID, 14, 0);
-        auto* value = text(field, "--", 0, 0, &lv_font_montserrat_16, accent);
+        lv_obj_align(text(field, caption, 0, 0, &h1_font_14, muted), LV_ALIGN_LEFT_MID, 14, 0);
+        auto* value = text(field, "--", 0, 0, &h1_font_16, accent);
         lv_obj_align(value, LV_ALIGN_RIGHT_MID, -14, 0);
         return value;
     }
 
     lv_obj_t* statusLabel(lv_obj_t* parent) {
-        auto* label = text(parent, "", 0, 0, &lv_font_montserrat_16, accent);
+        auto* label = text(parent, "", 0, 0, &h1_font_16, accent);
         lv_obj_align(label, LV_ALIGN_TOP_RIGHT, -14, 12);
         return label;
     }
@@ -770,9 +770,9 @@ struct ScreenBuilder {
             const auto target = selected ? manual->ventTarget() : VentTarget::hold;
             auto* field = panel(root, {14, 68 + static_cast<int>(i) * 124, 452, 116}, card, 10);
             text(field, names[i], 14, 10);
-            ui.ventStatus_[i] = text(field, "", 0, 0, &lv_font_montserrat_16, accent);
+            ui.ventStatus_[i] = text(field, "", 0, 0, &h1_font_16, accent);
             lv_obj_align(ui.ventStatus_[i], LV_ALIGN_TOP_RIGHT, -14, 10);
-            ui.ventDetail_[i] = text(field, "", 14, 34, &lv_font_montserrat_14, muted);
+            ui.ventDetail_[i] = text(field, "", 14, 34, &h1_font_14, muted);
             button({10, 58, 211, 48}, "Open", actions[i][0], target == VentTarget::open, field);
             button({231, 58, 211, 48}, "Close", actions[i][1], target == VentTarget::closed, field);
         }
@@ -782,11 +782,11 @@ struct ScreenBuilder {
     void graph() {
         backPanel("Drying graph");
         const auto& colors = palette->graph;
-        text(root, "Chamber", 39, 67, &lv_font_montserrat_14, colors[0]);
-        text(root, "Heater", 200, 67, &lv_font_montserrat_14, colors[1]);
-        text(root, "Humidity", 350, 67, &lv_font_montserrat_14, colors[2]);
-        text(root, cycle.settings.fahrenheit ? "°F" : "°C", 15, 87, &lv_font_montserrat_14, muted);
-        text(root, "%RH", 428, 87, &lv_font_montserrat_14, muted);
+        text(root, "Chamber", 39, 67, &h1_font_14, colors[0]);
+        text(root, "Heater", 200, 67, &h1_font_14, colors[1]);
+        text(root, "Humidity", 350, 67, &h1_font_14, colors[2]);
+        text(root, cycle.settings.fahrenheit ? "°F" : "°C", 15, 87, &h1_font_14, muted);
+        text(root, "%RH", 428, 87, &h1_font_14, muted);
         ui.chart_ = lv_chart_create(root);
         auto* chart = ui.chart_;
         lv_obj_set_pos(chart, 54, 113);
@@ -796,7 +796,7 @@ struct ScreenBuilder {
         lv_obj_set_style_line_color(chart, lv_color_hex(inactive), 0);
         lv_obj_set_style_line_width(chart, 1, 0);
         lv_obj_set_style_text_color(chart, lv_color_hex(muted), LV_PART_TICKS);
-        lv_obj_set_style_text_font(chart, &lv_font_montserrat_14, LV_PART_TICKS);
+        lv_obj_set_style_text_font(chart, &h1_font_14, LV_PART_TICKS);
         lv_obj_set_style_line_width(chart, 2, LV_PART_ITEMS);
         lv_obj_set_style_size(chart, 3, LV_PART_INDICATOR);
         lv_chart_set_type(chart, LV_CHART_TYPE_LINE);
@@ -809,14 +809,14 @@ struct ScreenBuilder {
             ui.series_[i] = lv_chart_add_series(chart, lv_color_hex(colors[i]),
                                                i == 2 ? LV_CHART_AXIS_SECONDARY_Y : LV_CHART_AXIS_PRIMARY_Y);
         }
-        ui.chartSpan_ = text(root, "", 15, 284, &lv_font_montserrat_16, muted);
+        ui.chartSpan_ = text(root, "", 15, 284, &h1_font_16, muted);
         if (context.history) ui.updateChart(*context.history, cycle.settings.fahrenheit);
     }
 
     void errors() {
         backPanel("Error log");
         if (!context.faults || !context.faults->size()) {
-            text(root, "No errors recorded.", 26, 86, &lv_font_montserrat_16, muted);
+            text(root, "No errors recorded.", 26, 86, &h1_font_16, muted);
             return;
         }
         const auto& history = *context.faults;
@@ -826,7 +826,7 @@ struct ScreenBuilder {
             char position[16];
             lv_snprintf(position, sizeof position, "%u / %u", offset / faultRowsPerPage + 1, (count + faultRowsPerPage - 1) / faultRowsPerPage);
             if (offset) button({306, 12, 42, 44}, LV_SYMBOL_LEFT, Action::previousLog);
-            auto* number = text(root, position, 0, 0, &lv_font_montserrat_16, muted);
+            auto* number = text(root, position, 0, 0, &h1_font_16, muted);
             lv_obj_align(number, LV_ALIGN_TOP_RIGHT, -66, 24);
             if (offset + faultRowsPerPage < count) button({424, 12, 42, 44}, LV_SYMBOL_RIGHT, Action::nextLog);
         }
@@ -835,12 +835,12 @@ struct ScreenBuilder {
             auto* entry = panel(root, {14, 65 + static_cast<int>(row) * 82, 452, 76}, card, 9);
             const auto reason = history.code(index);
             const char* message = reason == Notice::thermostat ? "P03  Bimetal thermostat may have opened." : faultMessage(reason);
-            text(entry, message, 12, 10, &lv_font_montserrat_14, ink, 424);
+            text(entry, message, 12, 10, &h1_font_14, ink, 424);
             if (history.heaterTenths(index) != FaultHistory::noTemperature) {
                 char value[24];
                 temperature(value, history.heaterTenths(index) * 10, cycle.settings.fahrenheit, true);
-                text(entry, "Heater at error", 12, 51, &lv_font_montserrat_14, muted);
-                text(entry, value, 130, 51, &lv_font_montserrat_14, muted);
+                text(entry, "Heater at error", 12, 51, &h1_font_14, muted);
+                text(entry, value, 130, 51, &h1_font_14, muted);
             }
         }
     }
@@ -848,13 +848,13 @@ struct ScreenBuilder {
     void about() {
         backPanel("About");
         panel(root, {14, 67, 452, 237}, card, 12);
-        text(root, "ELEGOO H1 HT", 29, 92, &lv_font_montserrat_24);
+        text(root, "ELEGOO H1 HT", 29, 92, &h1_font_24);
         // The build number gets its own line so it stays clear of the QR code.
-        text(root, "SPA001-MB V1.2  /  Beta " H1_VERSION, 30, 126, &lv_font_montserrat_14, muted);
-        text(root, "Build " H1_BUILD, 30, 144, &lv_font_montserrat_14, muted);
-        text(root, "Made by Lukas Hilverda", 30, 176, &lv_font_montserrat_16);
-        text(root, "lukashilverda.nl", 30, 232, &lv_font_montserrat_14, muted);
-        text(root, "github.com/lukashilverda/\nelegoo-h1-ht-custom-firmware", 30, 250, &lv_font_montserrat_14, muted);
+        text(root, "SPA001-MB V1.2  /  Beta " H1_VERSION, 30, 126, &h1_font_14, muted);
+        text(root, "Build " H1_BUILD, 30, 144, &h1_font_14, muted);
+        text(root, "Made by Lukas Hilverda", 30, 176, &h1_font_16);
+        text(root, "lukashilverda.nl", 30, 232, &h1_font_14, muted);
+        text(root, "github.com/lukashilverda/\nelegoo-h1-ht-custom-firmware", 30, 250, &h1_font_14, muted);
         auto* quietZone = panel(root, {286, 101, 164, 164}, 0xffffff, 4);
         auto* qr = lv_qrcode_create(quietZone, 134, lv_color_black(), lv_color_white());
         lv_obj_center(qr);
@@ -875,9 +875,9 @@ struct ScreenBuilder {
             const int y = 146 + static_cast<int>(i / 2) * 78;
             auto* item = panel(root, {x, y, 220, 67}, card, 9);
             bind(item, static_cast<Action>(static_cast<unsigned>(Action::soundBoot) + i));
-            text(item, captions[i], 11, 11, &lv_font_montserrat_16);
+            text(item, captions[i], 11, 11, &h1_font_16);
             const bool enabled = (cycle.settings.soundMask & masks[i]) != 0;
-            text(item, enabled ? "On" : "Off", 11, 38, &lv_font_montserrat_14, enabled ? accent : muted);
+            text(item, enabled ? "On" : "Off", 11, 38, &h1_font_14, enabled ? accent : muted);
         }
     }
 
@@ -887,7 +887,7 @@ struct ScreenBuilder {
         text(field, "Turn off after inactivity", 14, 14);
         slider(field, {30, 67, 391, 10}, 0, 4, static_cast<int>(cycle.settings.displayTimeout), Action::displayTimeout);
         for (unsigned i = 0; i < sleepMinutes.size(); ++i) {
-            auto* label = text(field, sleepNames[i], 0, 95, &lv_font_montserrat_14, muted);
+            auto* label = text(field, sleepNames[i], 0, 95, &h1_font_14, muted);
             lv_obj_align(label, LV_ALIGN_TOP_MID, static_cast<lv_coord_t>(-195 + static_cast<int>(i) * 98), 95);
         }
         auto* theme = panel(root, {14, 230, 452, 80}, card, 10);
@@ -898,8 +898,8 @@ struct ScreenBuilder {
 
     void error(const char* title, const char* message, bool coolFan = false) {
         panel(root, {38, 33, 404, 254}, rail, 12);
-        text(root, title, 58, 54, &lv_font_montserrat_24, amber);
-        text(root, message, 58, 99, &lv_font_montserrat_16, ink, 361);
+        text(root, title, 58, 54, &h1_font_24, amber);
+        text(root, message, 58, 99, &h1_font_16, ink, 361);
         button({58, 224, 105, 44}, "Error log", Action::faultLog);
         if (coolFan) button({171, 224, 126, 44}, "Manual fan", Action::coolFan);
         button({304, 224, 116, 44}, "OK", Action::confirm, true);
@@ -907,8 +907,8 @@ struct ScreenBuilder {
 
     lv_obj_t* modal(const char* title, const char* message, const char* confirm, const char* cancel = nullptr) {
         panel(root, {52, 48, 376, 223}, rail, 12);
-        text(root, title, 74, 70, &lv_font_montserrat_24);
-        auto* body = text(root, message, 74, 112, &lv_font_montserrat_16, ink, 331);
+        text(root, title, 74, 70, &h1_font_24);
+        auto* body = text(root, message, 74, 112, &h1_font_16, ink, 331);
         if (cancel) button({161, 209, 115, 45}, cancel, Action::back);
         button({289, 209, 116, 45}, confirm, Action::confirm, true);
         return body;
@@ -916,12 +916,12 @@ struct ScreenBuilder {
 
     void startWarning() {
         panel(root, {52, 30, 376, 260}, rail, 12);
-        text(root, cycle.nonStop() ? "Start non-stop drying?" : "Before you start", 74, 51, &lv_font_montserrat_24);
+        text(root, cycle.nonStop() ? "Start non-stop drying?" : "Before you start", 74, 51, &h1_font_24);
         text(root, cycle.nonStop() ? "No timer or humidity stop. Supervise the dryer and stop it manually. No restart after power loss." :
              "Secure the end of the filament to prevent tangling during rotation.",
-             74, 92, &lv_font_montserrat_16, ink, 332);
+             74, 92, &h1_font_16, ink, 332);
         text(root, cycle.nonStop() ? "Secure the filament and close the lid." : "Close the lid before starting.",
-             74, 188, &lv_font_montserrat_14, amber, 332);
+             74, 188, &h1_font_14, amber, 332);
         button({161, 227, 115, 45}, "Cancel", Action::back);
         button({289, 227, 116, 45}, "Start", Action::confirm, true);
     }
@@ -1039,7 +1039,7 @@ void Ui::show(Page page, const Cycle& cycle, const UiContext& context) {
     ScreenBuilder b{*this, content_, cycle, context};
     switch (page) {
     case Page::boot:
-        lv_obj_center(text(screen_, "H1 HT  /  Dryer", 0, 0, &lv_font_montserrat_24, accent));
+        lv_obj_center(text(screen_, "H1 HT  /  Dryer", 0, 0, &h1_font_24, accent));
         break;
     case Page::home: b.home(); break;
     case Page::options: b.options(); break;
@@ -1110,7 +1110,7 @@ void Ui::show(Page page, const Cycle& cycle, const UiContext& context) {
         auto* messages = panel(screen_, {14, 72, 452, 232}, card, 9);
         scrollList(messages);
         uartMessages_ = text(messages, cycle.settings.uartEnabled ? "Waiting for a message" : "UART is off.",
-                             14, 14, &lv_font_montserrat_16, ink, 424);
+                             14, 14, &h1_font_16, ink, 424);
         lv_obj_set_style_text_line_space(uartMessages_, 6, 0);
         break;
     }
@@ -1137,8 +1137,8 @@ void Ui::show(Page page, const Cycle& cycle, const UiContext& context) {
     case Page::display: b.sleepSettings(); break;
     case Page::temperatureLimit:
         b.backPanel("Temperature limit");
-        text(screen_, "Maximum drying temperature", 18, 92, &lv_font_montserrat_16);
-        text(screen_, cycle.settings.highTemperature ? "100 °C" : "85 °C", 18, 127, &lv_font_montserrat_24, accent);
+        text(screen_, "Maximum drying temperature", 18, 92, &h1_font_16);
+        text(screen_, cycle.settings.highTemperature ? "100 °C" : "85 °C", 18, 127, &h1_font_24, accent);
         if (!cycle.cycleExists()) {
             b.button({18, 185, 264, 54}, cycle.settings.highTemperature ? "Restore 85 °C limit" : "Unlock up to 100 °C",
                      Action::changeLimit);
@@ -1146,9 +1146,9 @@ void Ui::show(Page page, const Cycle& cycle, const UiContext& context) {
         break;
     case Page::unlock:
         panel(screen_, {38, 33, 404, 254}, rail, 12);
-        text(screen_, "High temperature warning", 58, 54, &lv_font_montserrat_24, amber);
+        text(screen_, "High temperature warning", 58, 54, &h1_font_24, amber);
         text(screen_, "Temperatures above 85 °C can damage filament, spools or dryer parts. Check material and spool ratings before use. The limit returns to 85 °C after restart.",
-             58, 99, &lv_font_montserrat_16, ink, 361);
+             58, 99, &h1_font_16, ink, 361);
         b.button({171, 224, 126, 44}, "Cancel", Action::back);
         b.button({304, 224, 116, 44}, "Unlock", Action::confirm, true);
         break;

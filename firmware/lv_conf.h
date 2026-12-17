@@ -6,9 +6,13 @@
 #define LV_MEM_SIZE (28U * 1024U)
 #define LV_DISP_DEF_REFR_PERIOD 25
 #define LV_INDEV_DEF_READ_PERIOD 20
-#define LV_FONT_MONTSERRAT_14 1
-#define LV_FONT_MONTSERRAT_16 1
-#define LV_FONT_MONTSERRAT_24 1
+/* Montserrat with Cyrillic and only the symbols in use, from fonts/generate.sh. */
+#define LV_FONT_MONTSERRAT_14 0
+#define LV_FONT_MONTSERRAT_16 0
+#define LV_FONT_MONTSERRAT_24 0
+#define LV_FONT_CUSTOM_DECLARE LV_FONT_DECLARE(h1_font_14) LV_FONT_DECLARE(h1_font_16) LV_FONT_DECLARE(h1_font_24)
+#define LV_FONT_DEFAULT &h1_font_14
+#define LV_USE_FONT_COMPRESSED 1
 #define LV_USE_USER_DATA 1
 #define LV_USE_THEME_DEFAULT 0
 #define LV_USE_THEME_BASIC 0
