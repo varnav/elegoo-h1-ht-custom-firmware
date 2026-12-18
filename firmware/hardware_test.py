@@ -25,8 +25,6 @@ WATCHDOG = 0x40003000
 FMC_KEY, FMC_STATUS, FMC_CTL, FMC_ADDR = (0x40022004, 0x4002200C, 0x40022010, 0x40022014)
 LCD_CMD, LCD_DATA = 0x60000000, 0x60020000
 FAN_FLAGS, FAN_COMPARE = 0x40012C10, 0x40012C34
-# PA8 modes: stock push-pull for drying, open drain for full-range manual control.
-FAN_PUSH_PULL, FAN_OPEN_DRAIN = 0xB, 0xF
 STEP_TIMER = 0x40000C00
 BUZZ_TIMER = 0x40001000
 BUZZ_PIN = 1 << 10
@@ -879,7 +877,6 @@ def test_manual_fan(board):
                     break
             if 630 <= elapsed < 660 or 890 <= elapsed < 900:
                 assert 2300 <= board.read(FAN_COMPARE) <= 2500
-                assert board.read(PA + 4) & 0xF == FAN_OPEN_DRAIN
             elif 760 <= elapsed < 790 or elapsed >= 950:
                 assert not board.read(FAN_COMPARE)
             assert not board.heating and board.read(PC + 0x0C) & MOTOR_DISABLED
@@ -918,7 +915,6 @@ def test_warmup_fan(board):
         board.publish(now, fan=True, heat=300, warmup=True)
         board.tick(now, fan_pulse=True)
     assert board.read(FAN_COMPARE) == NORMAL_PWM and board.heating
-    assert board.read(PA + 4) & 0xF == FAN_PUSH_PULL
 
 
 def test_diagnostic_vent_channels(board):

@@ -7,9 +7,6 @@ namespace {
 constexpr std::uint32_t timer = 0x40012c00;
 constexpr std::uint32_t captureFlag = 1u << 2;
 unsigned periodCounts = 320;
-constexpr std::uint32_t pushPull = 0x0b;  // Alternate function, 50 MHz.
-constexpr std::uint32_t openDrain = 0x0f;
-bool fullRange;
 }
 
 void initialize() {
@@ -27,14 +24,7 @@ void initialize() {
     reg(timer + 0x14) = 1;
     reg(timer + 0x44) = 1u << 15;
     reg(timer) = 1;
-    fullRange = false;
-    pinMode(gpioA, 8, pushPull);
-}
-
-void setFullRange(bool enabled) {
-    if (enabled == fullRange) return;
-    fullRange = enabled;
-    pinMode(gpioA, 8, enabled ? openDrain : pushPull);
+    pinMode(gpioA, 8, 0x0b);
 }
 
 void setDutyPercent(unsigned percent) {
