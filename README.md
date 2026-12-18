@@ -68,7 +68,7 @@ Pause an active cycle to edit its options, including the manual fan. Changing th
 
 The latest graph is accessible on the finish screen and under **Home → Graph**. Pausing and resuming preserves measurements; starting a fresh cycle or powering off clears the graph stored in RAM.
 
-**Options → Spool rotation** offers continuous rotation at 50%, 75% or 100% speed by default, or interval rotation with one to five one-minute runs per ten minutes. A secure-filament reminder is also available.
+**Options → Spool rotation** offers continuous rotation at 50%, 75% or 100% speed by default, or interval rotation with one to five one-minute runs per ten minutes. A secure-filament reminder is also available; it is skipped when rotation is off. Choosing a preset returns straight to the page you opened the list from, usually Home.
 
 </details>
 

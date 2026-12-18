@@ -866,10 +866,9 @@ private:
             }
             const auto previous = cycle_.settings.profile;
             cycle_.selectProfile(index - first);
-            if (cycle_.settings.profile != previous) {
-                checkpoint_ = true;
-                go(Page::presets);
-            }
+            if (cycle_.settings.profile != previous) checkpoint_ = true;
+            // Choosing is the whole job: return where the list was opened, as Back does.
+            if (cycle_.settings.profile == index - first) go(presetReturn_);
             return;
         }
         if (index >= edit && index - edit < savedProfileCount) {
@@ -970,8 +969,13 @@ private:
         }
         case Action::back: back(now); break;
         case Action::start:
-            if (cycle_.nonStop() || cycle_.settings.filamentReminder) go(Page::start);
-            else start(now, inputs);
+            // The reminder is about tangling while the spool turns, so skip it when rotation is off.
+            // Non-stop drying always confirms.
+            if (cycle_.nonStop() || (cycle_.settings.filamentReminder && cycle_.settings.rotation != Rotation::off)) {
+                go(Page::start);
+            } else {
+                start(now, inputs);
+            }
             break;
         case Action::pause:
             cycle_.pause(now);
