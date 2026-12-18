@@ -974,7 +974,8 @@ struct ScreenBuilder {
         text(root, cycle.nonStop() ? "No timer or humidity stop. Supervise the dryer and stop it manually. No restart after power loss." :
              "Secure the end of the filament to prevent tangling during rotation.",
              74, 92, &lv_font_montserrat_16, ink, 332);
-        text(root, cycle.nonStop() ? "Secure the filament and close the lid." : "Close the lid before starting.",
+        const bool turning = cycle.settings.rotation != Rotation::off;
+        text(root, cycle.nonStop() && turning ? "Secure the filament and close the lid." : "Close the lid before starting.",
              74, 188, &lv_font_montserrat_14, amber, 332);
         button({161, 227, 115, 45}, "Cancel", Action::back);
         button({289, 227, 116, 45}, "Start", Action::confirm, true);
