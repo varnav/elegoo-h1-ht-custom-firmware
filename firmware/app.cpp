@@ -361,14 +361,15 @@ private:
         const auto telemetry = hardware::telemetry();
         OutputStatus status;
         status.fan = telemetry.fanDuty != 0;
-        // Fan speed over 500 ms windows; the tachometer gives two pulses a turn.
+        // Fan speed averaged over 5 s windows, so the readout stays steady; the tachometer gives
+        // two pulses a turn, so each pulse is 6 RPM. Blank until the first window completes.
         if (!status.fan) {
             statusRpm_ = -1;
             statusRpmAt_ = 0;
         } else if (!statusRpmAt_) {
             statusRpmAt_ = now;
             statusRpmCaptures_ = telemetry.fanCaptures;
-        } else if (now - statusRpmAt_ >= 500) {
+        } else if (now - statusRpmAt_ >= statusRpmWindowMs) {
             const auto interval = now - statusRpmAt_;
             const auto pulses = telemetry.fanCaptures - statusRpmCaptures_;
             statusRpm_ = static_cast<int>((pulses * 30000u + interval / 2) / interval);
@@ -1079,6 +1080,7 @@ private:
     std::uint32_t heaterTicksSeen_ = 0;
     std::uint32_t heaterSeenAt_ = 0;
     bool heaterSeen_ = false;
+    static constexpr std::uint32_t statusRpmWindowMs = 5000;
     std::uint32_t statusRpmAt_ = 0;
     std::uint32_t statusRpmCaptures_ = 0;
     int statusRpm_ = -1;
