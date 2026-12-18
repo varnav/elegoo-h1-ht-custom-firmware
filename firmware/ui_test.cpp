@@ -144,14 +144,14 @@ int main(int argc, char* argv[]) {
         // Output status icons: fan, heater, rear vent, bottom vent, in one row in the climate
         // card's top-right corner above the captions, faint when idle.
         auto* climate = lv_obj_get_parent(findLabel(lv_scr_act(), "Humidity"));
-        // The images, in order: the chamber's box, its trend arrow, then the five status icons.
-        lv_obj_t* images[7]{};
+        // The images, in order: the chamber's box, its trend arrow, then the six status icons.
+        lv_obj_t* images[8]{};
         for (unsigned i = 0, found = 0; i < lv_obj_get_child_cnt(climate); ++i) {
             auto* child = lv_obj_get_child(climate, static_cast<int>(i));
             if (lv_obj_check_type(child, &lv_img_class)) images[found++] = child;
         }
         auto* box = images[0];
-        assert(images[6] && images[1] == lv_obj_get_child(climate, static_cast<int>(lv_obj_get_index(images[0]) + 2)));
+        assert(images[7] && images[1] == lv_obj_get_child(climate, static_cast<int>(lv_obj_get_index(images[0]) + 2)));
         lv_obj_t* const* icons = images + 2;
         assert(box && box->coords.x2 < findLabel(lv_scr_act(), "23 °C")->coords.x1);
         auto* fan = icons[0];
@@ -159,24 +159,43 @@ int main(int argc, char* argv[]) {
         auto* spool = icons[2];
         auto* rear = icons[3];
         auto* bottom = icons[4];
+        auto* lid = icons[5];
         assert(bottom);
         ui.updateStatus({});
         tick();
         const auto& card = climate->coords;
         const auto* caption = findLabel(lv_scr_act(), "Humidity");
-        for (unsigned i = 0; i < 5; ++i) {
+        for (unsigned i = 0; i < 6; ++i) {
             assert(lv_obj_get_style_img_opa(icons[i], 0) == LV_OPA_40);
             assert(icons[i]->coords.x2 < card.x2 - 8 && icons[i]->coords.y2 < caption->coords.y1);
             if (i) assert(icons[i - 1]->coords.x2 < icons[i]->coords.x1);
         }
         const void* const closedRear = lv_img_get_src(rear);
+        const void* const rotationOff = lv_img_get_src(spool);
+        const void* const lidClosed = lv_img_get_src(lid);
+        // Each rotation setting has its own shape; the icon lights only while the spool turns.
+        OutputStatus interval;
+        interval.rotation = Rotation::interval;
+        ui.updateStatus(interval);
+        tick();
+        const void* const rotationInterval = lv_img_get_src(spool);
+        assert(rotationInterval != rotationOff && lv_obj_get_style_img_opa(spool, 0) == LV_OPA_40);
+        // An open lid swaps the picture and lights it.
+        interval.lidOpen = true;
+        ui.updateStatus(interval);
+        tick();
+        assert(lv_img_get_src(lid) != lidClosed && lv_obj_get_style_img_opa(lid, 0) == LV_OPA_COVER);
+        saveFrame(output, "home-lid-open");
         OutputStatus running;
+        running.rotation = Rotation::continuous;
         running.fan = running.heater = running.spool = true;
         running.fanRpm = 2350;
         running.ventOpen[0] = true;
         ui.updateStatus(running);
         tick();
         assert(lv_obj_get_style_img_opa(spool, 0) == LV_OPA_COVER);
+        assert(lv_img_get_src(spool) != rotationOff && lv_img_get_src(spool) != rotationInterval);
+        assert(lv_img_get_src(lid) == lidClosed && lv_obj_get_style_img_opa(lid, 0) == LV_OPA_40);
         assert(lv_obj_get_style_img_opa(fan, 0) == LV_OPA_COVER && lv_obj_get_style_img_opa(heater, 0) == LV_OPA_COVER);
         assert(lv_obj_get_style_img_opa(rear, 0) == LV_OPA_COVER && lv_obj_get_style_img_opa(bottom, 0) == LV_OPA_40);
         assert(lv_img_get_src(rear) != closedRear);
@@ -888,6 +907,7 @@ int main(int argc, char* argv[]) {
     {
         OutputStatus status;
         status.fan = status.heater = status.spool = status.ventOpen[0] = status.ventOpen[1] = true;
+        status.rotation = Rotation::continuous;
         status.fanRpm = 2350;
         status.chamberTrend = 1;
         dryingPreview.updateStatus(status);

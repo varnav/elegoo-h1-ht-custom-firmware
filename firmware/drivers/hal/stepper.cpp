@@ -77,6 +77,8 @@ void setStepHigh(bool high) {
     pinWrite(gpioC, 3, high);
 }
 
+bool rotating() { return running; }
+
 void emergencyStop() {
     reg(enableInterrupts) = 0;
     reg(timer) = 0;

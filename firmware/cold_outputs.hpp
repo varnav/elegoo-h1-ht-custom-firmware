@@ -12,6 +12,7 @@ struct Telemetry {
     VentTarget exhaustDrive;
     VentTarget inletDrive;
     bool heaterOn;
+    bool motorOn; // The stepper is actually turning the spool. Sits in former padding: same layout.
     std::uint32_t heaterOnTicks;
 };
 

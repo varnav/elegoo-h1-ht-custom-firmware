@@ -165,7 +165,8 @@ bool takeFanPulse() {
 
 Telemetry telemetry() {
     const auto primask = maskInterrupts();
-    const Telemetry result{fanCaptures, fanDuty, {exhaustClosed, inletClosed, faults}, exhaustDrive, inletDrive, heating, heaterOnTicks};
+    const Telemetry result{fanCaptures, fanDuty, {exhaustClosed, inletClosed, faults}, exhaustDrive, inletDrive, heating,
+                          hal::stepper::rotating(), heaterOnTicks};
     restoreInterrupts(primask);
     return result;
 }

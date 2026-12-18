@@ -331,7 +331,7 @@ public:
 
         updateSound(board::milliseconds());
         ui_.update(cycle_, sensors_.values());
-        ui_.updateStatus(outputStatus(now));
+        ui_.updateStatus(outputStatus(now, inputs));
         if (cycle_.settings.uartEnabled) {
             const auto& reading = sensors_.values();
             uart::update(now, {reading.chamberHundredths, reading.thermistorHundredths, inputs.humidityTenths,
@@ -373,24 +373,17 @@ private:
     }
 
     // What the outputs are doing, for the status icons on Home.
-    OutputStatus outputStatus(std::uint32_t now) {
+    OutputStatus outputStatus(std::uint32_t now, const Inputs& inputs) {
         const auto telemetry = hardware::telemetry();
         OutputStatus status;
         status.fan = telemetry.fanDuty != 0;
-        // Fan speed averaged over 5 s windows, so the readout stays steady; the tachometer gives
-        // two pulses a turn, so each pulse is 6 RPM. Blank until the first window completes.
+        // Fan speed averaged over 5 s windows, so the readout stays steady: each pulse is 6 RPM.
+        // Blank until the first window completes.
         if (!status.fan) {
             statusRpm_ = -1;
-            statusRpmAt_ = 0;
-        } else if (!statusRpmAt_) {
-            statusRpmAt_ = now;
-            statusRpmCaptures_ = telemetry.fanCaptures;
-        } else if (now - statusRpmAt_ >= statusRpmWindowMs) {
-            const auto interval = now - statusRpmAt_;
-            const auto pulses = telemetry.fanCaptures - statusRpmCaptures_;
-            statusRpm_ = static_cast<int>((pulses * 30000u + interval / 2) / interval);
-            statusRpmAt_ = now;
-            statusRpmCaptures_ = telemetry.fanCaptures;
+            statusRpmMeter_.reset();
+        } else {
+            statusRpmMeter_.update(now, telemetry.fanCaptures, statusRpm_);
         }
         status.fanRpm = statusRpm_;
         // The heater runs in pulses. Keep its icon lit while it heated within the last few
@@ -401,8 +394,10 @@ private:
         }
         heaterTicksSeen_ = telemetry.heaterOnTicks;
         status.heater = heaterSeen_ && now - heaterSeenAt_ < heaterIconHoldMs;
-        // The output code turns the spool when the cycle asks for rotation and the fan has airflow.
-        status.spool = cycle_.outputs(now).motor && hardware::airflowReady();
+        // The stepper's own state, so lid, lease and flash-erase stops show too.
+        status.spool = telemetry.motorOn;
+        status.rotation = cycle_.settings.rotation;
+        status.lidOpen = inputs.lidOpen;
         status.ventOpen[0] = !telemetry.vents.exhaustClosed;
         status.ventOpen[1] = !telemetry.vents.inletClosed;
         status.chamberTrend = chamberTrend(now);
@@ -616,6 +611,9 @@ private:
     void confirm(std::uint32_t now, const Inputs& inputs) {
         switch (page_) {
         case Page::start:
+            reminderSkipped_ = false;
+            start(now, inputs);
+            break;
         case Page::recovery: start(now, inputs); break;
         case Page::powerOnWait: go(startupPage()); break;
         case Page::stop: stop(now); break;
@@ -647,6 +645,8 @@ private:
                 break;
             }
             cycle_.restoreDefaults();
+            // The defaults include the theme: redraw in it at once.
+            ui_.setTheme(cycle_.settings.theme);
             faults_ = {};
             currentHistory_.clear();
             if (playing_ != Sound::none) silence();
@@ -1035,6 +1035,7 @@ private:
             if (cycle_.nonStop() || (cycle_.settings.filamentReminder && cycle_.settings.rotation != Rotation::off)) {
                 go(Page::start);
             } else {
+                reminderSkipped_ = cycle_.settings.filamentReminder;
                 start(now, inputs);
             }
             break;
@@ -1044,7 +1045,14 @@ private:
             checkpoint_ = true;
             go(cycle_.phase() == Phase::finished ? Page::finished : Page::home);
             break;
-        case Action::resume: start(now, inputs); break;
+        case Action::resume:
+            // Rotation turned on during a pause still gets the tangling reminder once.
+            if (reminderSkipped_ && cycle_.settings.filamentReminder && cycle_.settings.rotation != Rotation::off) {
+                go(Page::start);
+            } else {
+                start(now, inputs);
+            }
+            break;
         case Action::stop: go(Page::stop); break;
         case Action::confirm: confirm(now, inputs); break;
         case Action::units: go(Page::units); break;
@@ -1245,10 +1253,11 @@ private:
     std::uint32_t heaterTicksSeen_ = 0;
     std::uint32_t heaterSeenAt_ = 0;
     bool heaterSeen_ = false;
-    static constexpr std::uint32_t statusRpmWindowMs = 5000;
-    std::uint32_t statusRpmAt_ = 0;
-    std::uint32_t statusRpmCaptures_ = 0;
+    RpmMeter statusRpmMeter_{5000};
     int statusRpm_ = -1;
+    // Start skipped the filament reminder because rotation was off; show it before resuming
+    // if rotation has been turned on since.
+    bool reminderSkipped_ = false;
     static constexpr unsigned trendSampleCount = 13; // 2 minutes between the oldest and newest.
     int trendSamples_[trendSampleCount]{};
     unsigned trendNext_ = 0;

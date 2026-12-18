@@ -12,5 +12,7 @@ void setRotating(bool rotating, unsigned speedPercent);
 // Select the direction. A change while running stops the motor; the next setRotating restarts it.
 void setReverse(bool reverse);
 void emergencyStop();
+// Whether the pulse train is running, whatever asked for it.
+bool rotating();
 
 }  // namespace h1::hal::stepper

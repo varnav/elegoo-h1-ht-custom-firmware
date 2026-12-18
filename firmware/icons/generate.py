@@ -16,7 +16,7 @@ import tempfile
 
 LVGL_DIR = os.environ.get("LVGL_DIR", "../../lvgl")
 FONT_AWESOME = os.path.join(LVGL_DIR, "scripts/built_in_font/FontAwesome5-Solid+Brands+Regular.woff")
-GLYPHS = {"fan": 0xF72E, "heater": 0xF06D, "spool": 0xF2F1}  # WIND, FIRE, SYNC-ALT (spool turning).
+GLYPHS = {"fan": 0xF72E, "heater": 0xF06D}  # WIND, FIRE.
 GLYPH_SIZE = 18
 VENT_SIZE = 18  # The outlines are drawn on a 14 x 14 grid and scaled to this.
 GRID = 14
@@ -75,6 +75,26 @@ def minus(a, b):
     return lambda x, y: a(x, y) and not b(x, y)
 
 
+def arc(cx, cy, r, start, end, width):
+    """A band along a circle from start to end degrees, clockwise on screen (y grows down)."""
+    def inside(x, y):
+        if abs(math.hypot(x - cx, y - cy) - r) > width / 2:
+            return False
+        angle = math.degrees(math.atan2(y - cy, x - cx)) % 360
+        return (angle - start) % 360 <= (end - start) % 360
+    return inside
+
+
+def arrowhead(cx, cy, r, angle, length, half_width):
+    """A triangle at the clockwise end of an arc, pointing along it."""
+    a = math.radians(angle)
+    px, py = cx + r * math.cos(a), cy + r * math.sin(a)
+    tx, ty = -math.sin(a), math.cos(a)
+    nx, ny = math.cos(a), math.sin(a)
+    return poly((px + nx * half_width, py + ny * half_width), (px + tx * length, py + ty * length),
+                (px - nx * half_width, py - ny * half_width))
+
+
 # Drawn on a 14 x 14 grid.
 ring = minus(poly((0, 0), (14, 0), (14, 14), (0, 14)), poly((1.6, 1.6), (12.4, 1.6), (12.4, 12.4), (1.6, 12.4)))
 rear_gap = poly((11, 4.5), (14, 4.5), (14, 9.5), (11, 9.5))
@@ -91,7 +111,28 @@ cube = union(*(line(*a, *b, 1.5) for a, b in zip(_outline, _outline[1:] + _outli
 arrow_up = union(line(7, 13, 7, 5.5, 2.2), poly((2.6, 7.2), (7, 1.4), (11.4, 7.2)))
 arrow_down = union(line(7, 1, 7, 8.5, 2.2), poly((2.6, 6.8), (7, 12.6), (11.4, 6.8)))
 
+# Spool rotation: two arrows chasing round a circle. Interval adds clock hands in the middle;
+# off is struck through.
+_spin = union(arc(7, 7, 5, 200, 300, 1.8), arrowhead(7, 7, 5, 298, 4.2, 3.0),
+              arc(7, 7, 5, 20, 120, 1.8), arrowhead(7, 7, 5, 118, 4.2, 3.0))
+_hands = union(line(7, 7.4, 7, 4.6, 1.5), line(7, 7.4, 9.2, 7.4, 1.5))
+_slash = line(1.6, 1.6, 12.4, 12.4, 1.5)
+rotation_continuous = _spin
+rotation_interval = union(_spin, _hands)
+# The arrows struck through, with a narrow clear margin along the stroke.
+rotation_off = union(minus(_spin, line(1.6, 1.6, 12.4, 12.4, 3.0)), _slash)
+
+# The lid: a box with its lid shut, or raised on its left hinge.
+_body = union(line(1, 6.5, 1, 13.2, 1.5), line(13, 6.5, 13, 13.2, 1.5), line(1, 13.2, 13, 13.2, 1.5))
+lid_closed = union(_body, line(0.6, 4.4, 13.4, 4.4, 2.0))
+lid_open = union(_body, line(1.2, 4.8, 8.6, 0.9, 2.0))
+
 SHAPES = {
+    "rotationContinuous": rotation_continuous,
+    "rotationInterval": rotation_interval,
+    "rotationOff": rotation_off,
+    "lidClosed": lid_closed,
+    "lidOpen": lid_open,
     "trendUp": arrow_up,
     "trendDown": arrow_down,
     "chamber": cube,  # A 3D box for the chamber, beside its air temperature.

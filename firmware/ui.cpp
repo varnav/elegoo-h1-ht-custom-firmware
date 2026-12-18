@@ -52,7 +52,11 @@ constexpr lv_img_dsc_t statusImage(const icons::Icon& icon) {
 }
 constexpr lv_img_dsc_t fanImage = statusImage(icons::fan);
 constexpr lv_img_dsc_t heaterImage = statusImage(icons::heater);
-constexpr lv_img_dsc_t spoolImage = statusImage(icons::spool);
+// Indexed by Rotation: off, interval, continuous.
+constexpr lv_img_dsc_t rotationImages[3]{
+    statusImage(icons::rotationOff), statusImage(icons::rotationInterval), statusImage(icons::rotationContinuous),
+};
+constexpr lv_img_dsc_t lidImages[2]{statusImage(icons::lidClosed), statusImage(icons::lidOpen)};
 constexpr lv_img_dsc_t chamberImage = statusImage(icons::chamber);
 constexpr lv_img_dsc_t trendUpImage = statusImage(icons::trendUp);
 constexpr lv_img_dsc_t trendDownImage = statusImage(icons::trendDown);
@@ -279,18 +283,20 @@ struct ScreenBuilder {
         return icon;
     }
 
-    // Fan speed and fan, heater, spool rotation, then the rear and bottom vents, in the top-right corner.
-    // The speed is right-aligned against the fan icon, so the row stays compact while it is off.
+    // Fan speed and fan, heater, spool rotation, the rear and bottom vents, then the lid, in the
+    // top-right corner. The speed is right-aligned against the fan icon, so the row stays compact
+    // while it is off.
     void statusIcons(lv_obj_t* climate) {
-        ui.statusRpm_ = text(climate, "", 191, 9, &lv_font_montserrat_16, accent, 54);
+        ui.statusRpm_ = text(climate, "", 168, 9, &lv_font_montserrat_16, accent, 54);
         lv_obj_set_style_text_align(ui.statusRpm_, LV_TEXT_ALIGN_RIGHT, 0);
         // 5 px between icons, ending 16 px from the card's right edge.
-        ui.statusFan_ = statusIcon(climate, fanImage, 251);
-        ui.statusHeater_ = statusIcon(climate, heaterImage, 275);
-        ui.statusSpool_ = statusIcon(climate, spoolImage, 294);
+        ui.statusFan_ = statusIcon(climate, fanImage, 228);
+        ui.statusHeater_ = statusIcon(climate, heaterImage, 252);
+        ui.statusSpool_ = statusIcon(climate, rotationImages[0], 271);
         for (unsigned i = 0; i < 2; ++i) {
-            ui.statusVent_[i] = statusIcon(climate, ventImages[i][0], static_cast<int>(317 + 23 * i));
+            ui.statusVent_[i] = statusIcon(climate, ventImages[i][0], static_cast<int>(294 + 23 * i));
         }
+        ui.statusLid_ = statusIcon(climate, lidImages[0], 340);
     }
 
     void home() {
@@ -1081,7 +1087,7 @@ void Ui::show(Page page, const Cycle& cycle, const UiContext& context) {
     }
     if (destination != Action::none) selectTab(destination);
     chamber_ = humidity_ = thermistor_ = time_ = progress_ = nullptr;
-    statusFan_ = statusRpm_ = statusHeater_ = statusSpool_ = statusVent_[0] = statusVent_[1] = homeChamber_ = chamberTrend_ = nullptr;
+    statusFan_ = statusRpm_ = statusHeater_ = statusSpool_ = statusLid_ = statusVent_[0] = statusVent_[1] = homeChamber_ = chamberTrend_ = nullptr;
     statusShown_ = false;
     temperatureSlider_ = fanValue_ = rotationValue_ = lid_ = manualFan_ = homeAction_ = nullptr;
     filamentReminder_ = nullptr;
@@ -1433,7 +1439,12 @@ void Ui::updateStatus(const OutputStatus& status) {
     if (status.fan && status.fanRpm >= 0) lv_snprintf(rpm, sizeof rpm, "%d", status.fanRpm);
     lv_label_set_text(statusRpm_, rpm);
     light(statusHeater_, status.heater, palette->hotGlyph); // The thermometer badge's glyph colour.
+    // The shape shows the setting (off, interval, continuous); it lights while the spool turns.
+    lv_img_set_src(statusSpool_, &rotationImages[static_cast<unsigned>(status.rotation)]);
     light(statusSpool_, status.spool, accent);
+    // An open lid stops the outputs, so it lights in the warning colour.
+    lv_img_set_src(statusLid_, &lidImages[status.lidOpen ? 1 : 0]);
+    light(statusLid_, status.lidOpen, palette->amber);
     for (unsigned i = 0; i < 2; ++i) {
         const bool open = status.ventOpen[i];
         lv_img_set_src(statusVent_[i], &ventImages[i][open ? 1 : 0]);
