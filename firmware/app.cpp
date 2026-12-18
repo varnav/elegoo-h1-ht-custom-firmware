@@ -394,8 +394,14 @@ private:
         }
         heaterTicksSeen_ = telemetry.heaterOnTicks;
         status.heater = heaterSeen_ && now - heaterSeenAt_ < heaterIconHoldMs;
-        // The stepper's own state, so lid, lease and flash-erase stops show too.
-        status.spool = telemetry.motorOn;
+        // The stepper's own state, so a lid or lease stop shows within seconds. The motor also
+        // drops out briefly when fan feedback lapses or settings are written to
+        // flash; hold the icon through such gaps. Interval pauses last minutes and still show.
+        if (telemetry.motorOn) {
+            spoolSeenAt_ = now;
+            spoolSeen_ = true;
+        }
+        status.spool = spoolSeen_ && now - spoolSeenAt_ < spoolIconHoldMs;
         status.rotation = cycle_.settings.rotation;
         status.lidOpen = inputs.lidOpen;
         status.ventOpen[0] = !telemetry.vents.exhaustClosed;
@@ -404,12 +410,11 @@ private:
         return status;
     }
 
-    // Whether the chamber air is warming or cooling. The reading is sampled every 10 s and the
-    // last 2 minutes kept; the average of the newest three samples is compared with the oldest
-    // three, which cancels sensor jitter and rides out the small swings while the heater holds
-    // temperature. A 1 degree difference shows an arrow, which stays until the difference falls
-    // below 0.4 degrees, so it does not flicker at the threshold. Comparison starts after one
-    // minute of samples.
+    // Whether the chamber air is warming or cooling. The reading is sampled every 5 s and the
+    // last minute kept; the average of the newest three samples is compared with the oldest
+    // three, which cancels sensor jitter. A 1 degree difference shows an arrow, which stays until
+    // the difference falls below 0.5 degrees, so it does not flicker at the threshold.
+    // Comparison starts after half a minute of samples.
     int chamberTrend(std::uint32_t now) {
         const auto& reading = sensors_.values();
         if (!reading.chamberValid) {
@@ -417,7 +422,7 @@ private:
             trend_ = 0;
             return trend_;
         }
-        if (trendCount_ && now - trendAt_ < 10000) return trend_;
+        if (trendCount_ && now - trendAt_ < trendSampleMs) return trend_;
         trendAt_ = now;
         trendSamples_[trendNext_] = reading.chamberHundredths;
         trendNext_ = (trendNext_ + 1) % trendSampleCount;
@@ -435,7 +440,7 @@ private:
         const int change = (newest - oldest) / 3;
         if (change >= 100) trend_ = 1;
         else if (change <= -100) trend_ = -1;
-        else if ((trend_ > 0 && change < 40) || (trend_ < 0 && change > -40)) trend_ = 0;
+        else if ((trend_ > 0 && change < 50) || (trend_ < 0 && change > -50)) trend_ = 0;
         return trend_;
     }
 
@@ -1251,6 +1256,9 @@ private:
     unsigned noteIndex_ = 0;
     std::uint32_t bootAt_ = 0;
     static constexpr std::uint32_t heaterIconHoldMs = 10000;
+    static constexpr std::uint32_t spoolIconHoldMs = 3000;
+    std::uint32_t spoolSeenAt_ = 0;
+    bool spoolSeen_ = false;
     std::uint32_t heaterTicksSeen_ = 0;
     std::uint32_t heaterSeenAt_ = 0;
     bool heaterSeen_ = false;
@@ -1259,7 +1267,8 @@ private:
     // Start skipped the filament reminder because rotation was off; show it before resuming
     // if rotation has been turned on since.
     bool reminderSkipped_ = false;
-    static constexpr unsigned trendSampleCount = 13; // 2 minutes between the oldest and newest.
+    static constexpr std::uint32_t trendSampleMs = 5000;
+    static constexpr unsigned trendSampleCount = 13; // 1 minute between the oldest and newest.
     int trendSamples_[trendSampleCount]{};
     unsigned trendNext_ = 0;
     unsigned trendCount_ = 0;
