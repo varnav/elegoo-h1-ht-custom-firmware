@@ -208,6 +208,10 @@ int main(int argc, char* argv[]) {
         auto* chamberValue = findLabel(lv_scr_act(), "23 °C");
         assert(heaterValue && chamberValue && lv_obj_get_style_text_font(chamberValue, 0) == &h1_font_14);
         assert(chamberValue->coords.y1 > heaterValue->coords.y2 && chamberValue->coords.x1 == heaterValue->coords.x1);
+        // The large digits (5 to 22 px below the label top) centre on the thermometer badge.
+        const auto& badge = lv_obj_get_child(lv_obj_get_parent(heaterValue), 0)->coords;
+        const int digits = heaterValue->coords.y1 * 2 + 27;
+        assert(digits >= badge.y1 + badge.y2 - 2 && digits <= badge.y1 + badge.y2 + 2);
     }
     {
         // Status icons: idle shows everything dim and both vents shut.

@@ -304,16 +304,18 @@ struct ScreenBuilder {
         badge(climate, 201, 41, Icon::drop, palette->wetBase, palette->wetGlyph);
         // No captions: the badges say which reading is which. The heater reading is large, the
         // chamber air from the humidity sensor small beneath it, level with the humidity goal.
-        ui.chamber_ = text(climate, "--", 62, 38, &h1_font_24);
-        ui.homeChamber_ = text(climate, "--", 62, 70, &h1_font_14, muted);
-        ui.humidity_ = text(climate, "--", 251, 38, &h1_font_24);
+        // Montserrat 24 digits run from 5 to 22 px below the label top, so y = 48 centres them
+        // on the badges (41 to 83).
+        ui.chamber_ = text(climate, "--", 62, 48, &h1_font_24);
+        ui.homeChamber_ = text(climate, "--", 62, 75, &h1_font_14, muted);
+        ui.humidity_ = text(climate, "--", 251, 48, &h1_font_24);
         statusIcons(climate);
         const bool active = cycle.cycleExists();
         const auto edit = active || cycle.nonStop() ? Action::none : Action::editCustom;
         char value[24];
         if (!cycle.nonStop() && cycle.settings.humidityTarget()) {
             lv_snprintf(value, sizeof value, tr("Goal %u%% RH"), cycle.settings.humidityTarget());
-            text(climate, value, 251, 70, &h1_font_14, muted);
+            text(climate, value, 251, 75, &h1_font_14, muted);
         }
         targetTemperature(value, cycle.settings.targetCelsius(), cycle.settings.fahrenheit);
         replace(homeTile(10, 145, Icon::thermometer, "Set temp",
