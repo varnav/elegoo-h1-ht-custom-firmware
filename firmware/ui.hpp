@@ -41,6 +41,21 @@ struct Readings {
     std::uint32_t thermistorAt = 0;
 };
 
+// What the outputs are doing now, for the status icons on Home.
+struct OutputStatus {
+    bool fan = false;
+    int fanRpm = -1; // Measured from the tachometer; -1 until the first window completes.
+    bool heater = false;
+    bool spool = false; // The spool motor is turning.
+    bool ventOpen[2]{}; // Rear (exhaust), bottom (inlet).
+    int chamberTrend = 0; // 1 warming, -1 cooling, 0 steady or not yet known.
+    bool operator==(const OutputStatus& other) const {
+        return fan == other.fan && fanRpm == other.fanRpm && heater == other.heater && spool == other.spool &&
+               chamberTrend == other.chamberTrend &&
+               ventOpen[0] == other.ventOpen[0] && ventOpen[1] == other.ventOpen[1];
+    }
+};
+
 inline constexpr unsigned faultRowsPerPage = 3;
 
 struct UiContext {
@@ -60,6 +75,10 @@ class Ui {
 public:
     void show(Page page, const Cycle& cycle, const UiContext& context = {});
     void update(const Cycle& cycle, const Readings& values);
+    // Lights the fan, heater and vent icons on Home; does nothing on other pages.
+    void updateStatus(const OutputStatus& status);
+    // Keeps the chamber trend arrow just after the chamber temperature, whatever its width.
+    void placeChamberTrend();
     void updateCustom(const Filament& draft, bool fahrenheit);
     void updateTest(const SelfTest& test);
     void updateManual(const ManualControl& manual);
@@ -99,6 +118,15 @@ private:
     bool displayedFahrenheit_ = false;
     lv_obj_t* chamber_ = nullptr;
     lv_obj_t* humidity_ = nullptr;
+    lv_obj_t* homeChamber_ = nullptr; // Chamber air, top-left of the climate card.
+    lv_obj_t* statusFan_ = nullptr;
+    lv_obj_t* statusRpm_ = nullptr;
+    lv_obj_t* statusHeater_ = nullptr;
+    lv_obj_t* statusSpool_ = nullptr;
+    lv_obj_t* statusVent_[2]{};
+    lv_obj_t* chamberTrend_ = nullptr; // Arrow after the chamber temperature.
+    OutputStatus status_;
+    bool statusShown_ = false;
     lv_obj_t* thermistor_ = nullptr;
     lv_obj_t* time_ = nullptr;
     lv_obj_t* progress_ = nullptr;

@@ -329,6 +329,7 @@ public:
 
         updateSound(board::milliseconds());
         ui_.update(cycle_, sensors_.values());
+        ui_.updateStatus(outputStatus(now));
         if (cycle_.settings.uartEnabled) {
             const auto& reading = sensors_.values();
             uart::update(now, {reading.chamberHundredths, reading.thermistorHundredths, inputs.humidityTenths,
@@ -366,6 +367,78 @@ private:
 
     Page startupPage() const {
         return cycle_.phase() == Phase::recovery ? Page::recovery : Page::home;
+    }
+
+    // What the outputs are doing, for the status icons on Home.
+    OutputStatus outputStatus(std::uint32_t now) {
+        const auto telemetry = hardware::telemetry();
+        OutputStatus status;
+        status.fan = telemetry.fanDuty != 0;
+        // Fan speed averaged over 5 s windows, so the readout stays steady; the tachometer gives
+        // two pulses a turn, so each pulse is 6 RPM. Blank until the first window completes.
+        if (!status.fan) {
+            statusRpm_ = -1;
+            statusRpmAt_ = 0;
+        } else if (!statusRpmAt_) {
+            statusRpmAt_ = now;
+            statusRpmCaptures_ = telemetry.fanCaptures;
+        } else if (now - statusRpmAt_ >= statusRpmWindowMs) {
+            const auto interval = now - statusRpmAt_;
+            const auto pulses = telemetry.fanCaptures - statusRpmCaptures_;
+            statusRpm_ = static_cast<int>((pulses * 30000u + interval / 2) / interval);
+            statusRpmAt_ = now;
+            statusRpmCaptures_ = telemetry.fanCaptures;
+        }
+        status.fanRpm = statusRpm_;
+        // The heater runs in pulses. Keep its icon lit while it heated within the last few
+        // seconds; the on-time counter also catches pulses between two loop passes.
+        if (telemetry.heaterOn || telemetry.heaterOnTicks != heaterTicksSeen_) {
+            heaterSeenAt_ = now;
+            heaterSeen_ = true;
+        }
+        heaterTicksSeen_ = telemetry.heaterOnTicks;
+        status.heater = heaterSeen_ && now - heaterSeenAt_ < heaterIconHoldMs;
+        // The output code turns the spool when the cycle asks for rotation and the fan has airflow.
+        status.spool = cycle_.outputs(now).motor && hardware::airflowReady();
+        status.ventOpen[0] = !telemetry.vents.exhaustClosed;
+        status.ventOpen[1] = !telemetry.vents.inletClosed;
+        status.chamberTrend = chamberTrend(now);
+        return status;
+    }
+
+    // Whether the chamber air is warming or cooling. The reading is sampled every 10 s and the
+    // last 2 minutes kept; the average of the newest three samples is compared with the oldest
+    // three, which cancels sensor jitter and rides out the small swings while the heater holds
+    // temperature. A 1 degree difference shows an arrow, which stays until the difference falls
+    // below 0.4 degrees, so it does not flicker at the threshold. Comparison starts after one
+    // minute of samples.
+    int chamberTrend(std::uint32_t now) {
+        const auto& reading = sensors_.values();
+        if (!reading.chamberValid) {
+            trendCount_ = 0;
+            trend_ = 0;
+            return trend_;
+        }
+        if (trendCount_ && now - trendAt_ < 10000) return trend_;
+        trendAt_ = now;
+        trendSamples_[trendNext_] = reading.chamberHundredths;
+        trendNext_ = (trendNext_ + 1) % trendSampleCount;
+        if (trendCount_ < trendSampleCount) ++trendCount_;
+        if (trendCount_ < 6) return trend_;
+        // The oldest sample sits trendCount_ places behind the next write position.
+        const auto sample = [&](unsigned age) {
+            return trendSamples_[(trendNext_ + trendSampleCount - 1 - age) % trendSampleCount];
+        };
+        int newest = 0, oldest = 0;
+        for (unsigned i = 0; i < 3; ++i) {
+            newest += sample(i);
+            oldest += sample(trendCount_ - 1 - i);
+        }
+        const int change = (newest - oldest) / 3;
+        if (change >= 100) trend_ = 1;
+        else if (change <= -100) trend_ = -1;
+        else if ((trend_ > 0 && change < 40) || (trend_ < 0 && change > -40)) trend_ = 0;
+        return trend_;
     }
 
     static bool faultPage(Page page) {
@@ -1156,6 +1229,20 @@ private:
     Melody melody_{};
     unsigned noteIndex_ = 0;
     std::uint32_t bootAt_ = 0;
+    static constexpr std::uint32_t heaterIconHoldMs = 10000;
+    std::uint32_t heaterTicksSeen_ = 0;
+    std::uint32_t heaterSeenAt_ = 0;
+    bool heaterSeen_ = false;
+    static constexpr std::uint32_t statusRpmWindowMs = 5000;
+    std::uint32_t statusRpmAt_ = 0;
+    std::uint32_t statusRpmCaptures_ = 0;
+    int statusRpm_ = -1;
+    static constexpr unsigned trendSampleCount = 13; // 2 minutes between the oldest and newest.
+    int trendSamples_[trendSampleCount]{};
+    unsigned trendNext_ = 0;
+    unsigned trendCount_ = 0;
+    std::uint32_t trendAt_ = 0;
+    int trend_ = 0;
     std::uint32_t powerOnAt_ = 0;
     std::uint32_t noteAt_ = 0;
     std::uint32_t saveAt_ = 0;
