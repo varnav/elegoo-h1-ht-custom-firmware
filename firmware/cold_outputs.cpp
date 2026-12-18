@@ -81,6 +81,8 @@ void applyOutputs(std::uint32_t now, bool rawLidOpen) {
     hal::heater::setEnabled(heating);
     const unsigned duty = manualDuty ? manualDuty : fanWarmup.duty();
     fanDuty = fan ? duty : 0;
+    // Only manual fan control reaches above the stock firmware's top speed.
+    hal::fan::setFullRange(manualDuty != 0);
     hal::fan::setDutyPercent(fanDuty);
     hal::stepper::setReverse(motorReverse);
     hal::stepper::setRotating(requestedMotor && (airflow || (motorWithoutFan && allowed)), motorSpeed);
