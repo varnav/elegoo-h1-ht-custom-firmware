@@ -34,6 +34,10 @@ constexpr lv_img_dsc_t statusImage(const icons::Icon& icon) {
 constexpr lv_img_dsc_t fanImage = statusImage(icons::fan);
 constexpr lv_img_dsc_t heaterImage = statusImage(icons::heater);
 constexpr lv_img_dsc_t chamberImage = statusImage(icons::chamber);
+constexpr lv_img_dsc_t trendUpImage = statusImage(icons::trendUp);
+constexpr lv_img_dsc_t trendDownImage = statusImage(icons::trendDown);
+constexpr unsigned warmingColor = 0xff6b6b;
+constexpr unsigned coolingColor = 0x6aa8ff;
 constexpr lv_img_dsc_t ventImages[2][2]{
     {statusImage(icons::ventRearClosed), statusImage(icons::ventRearOpen)},
     {statusImage(icons::ventBottomClosed), statusImage(icons::ventBottomOpen)},
@@ -285,6 +289,10 @@ struct ScreenBuilder {
         lv_obj_set_style_img_recolor(box, lv_color_hex(muted), 0);
         lv_obj_set_style_img_recolor_opa(box, LV_OPA_COVER, 0);
         ui.homeChamber_ = text(climate, "--", 40, 9, &lv_font_montserrat_16, muted);
+        // Red up while the chamber warms, blue down while it cools; hidden while steady.
+        ui.chamberTrend_ = statusIcon(climate, trendUpImage, 90);
+        lv_obj_set_style_img_recolor_opa(ui.chamberTrend_, LV_OPA_COVER, 0);
+        lv_obj_add_flag(ui.chamberTrend_, LV_OBJ_FLAG_HIDDEN);
         statusIcons(climate);
         const bool active = cycle.cycleExists();
         const auto edit = active || cycle.nonStop() ? Action::none : Action::editCustom;
@@ -921,7 +929,7 @@ void Ui::show(Page page, const Cycle& cycle, const UiContext& context) {
     }
     if (destination != Action::none) selectTab(destination);
     chamber_ = humidity_ = thermistor_ = time_ = progress_ = nullptr;
-    statusFan_ = statusRpm_ = statusHeater_ = statusVent_[0] = statusVent_[1] = homeChamber_ = nullptr;
+    statusFan_ = statusRpm_ = statusHeater_ = statusVent_[0] = statusVent_[1] = homeChamber_ = chamberTrend_ = nullptr;
     statusShown_ = false;
     temperatureSlider_ = fanValue_ = rotationValue_ = lid_ = manualFan_ = homeAction_ = nullptr;
     filamentReminder_ = nullptr;
@@ -1207,6 +1215,21 @@ void Ui::updateStatus(const OutputStatus& status) {
         lv_img_set_src(statusVent_[i], &ventImages[i][open ? 1 : 0]);
         light(statusVent_[i], open, accent);
     }
+    if (status.chamberTrend) {
+        const bool warming = status.chamberTrend > 0;
+        lv_img_set_src(chamberTrend_, warming ? &trendUpImage : &trendDownImage);
+        lv_obj_set_style_img_recolor(chamberTrend_, lv_color_hex(warming ? warmingColor : coolingColor), 0);
+        lv_obj_clear_flag(chamberTrend_, LV_OBJ_FLAG_HIDDEN);
+        placeChamberTrend();
+    } else {
+        lv_obj_add_flag(chamberTrend_, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
+void Ui::placeChamberTrend() {
+    if (!chamberTrend_ || !homeChamber_) return;
+    lv_obj_update_layout(homeChamber_);
+    lv_obj_set_x(chamberTrend_, static_cast<lv_coord_t>(lv_obj_get_x(homeChamber_) + lv_obj_get_width(homeChamber_) + 4));
 }
 
 void Ui::update(const Cycle& cycle, const Readings& values) {
@@ -1266,6 +1289,7 @@ void Ui::update(const Cycle& cycle, const Readings& values) {
             } else {
                 replace(homeChamber_, "--");
             }
+            placeChamberTrend();
         }
         if (humidity_ && (chamberChanged || displayed_.humidityTenths != values.humidityTenths)) {
             if (values.chamberValid) {

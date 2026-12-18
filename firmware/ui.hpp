@@ -43,8 +43,10 @@ struct OutputStatus {
     int fanRpm = -1; // Measured from the tachometer; -1 until the first window completes.
     bool heater = false;
     bool ventOpen[2]{}; // Rear (exhaust), bottom (inlet).
+    int chamberTrend = 0; // 1 warming, -1 cooling, 0 steady or not yet known.
     bool operator==(const OutputStatus& other) const {
         return fan == other.fan && fanRpm == other.fanRpm && heater == other.heater &&
+               chamberTrend == other.chamberTrend &&
                ventOpen[0] == other.ventOpen[0] && ventOpen[1] == other.ventOpen[1];
     }
 };
@@ -69,6 +71,8 @@ public:
     void update(const Cycle& cycle, const Readings& values);
     // Lights the fan, heater and vent icons on Home; does nothing on other pages.
     void updateStatus(const OutputStatus& status);
+    // Keeps the chamber trend arrow just after the chamber temperature, whatever its width.
+    void placeChamberTrend();
     void updateCustom(const Filament& draft, bool fahrenheit);
     void updateTest(const SelfTest& test);
     void updateChart(const History& history, bool fahrenheit);
@@ -112,6 +116,7 @@ private:
     lv_obj_t* statusRpm_ = nullptr;
     lv_obj_t* statusHeater_ = nullptr;
     lv_obj_t* statusVent_[2]{};
+    lv_obj_t* chamberTrend_ = nullptr; // Arrow after the chamber temperature.
     OutputStatus status_;
     bool statusShown_ = false;
     lv_obj_t* thermistor_ = nullptr;

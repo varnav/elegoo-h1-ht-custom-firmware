@@ -387,7 +387,32 @@ private:
         status.heater = heaterSeen_ && now - heaterSeenAt_ < heaterIconHoldMs;
         status.ventOpen[0] = !telemetry.vents.exhaustClosed;
         status.ventOpen[1] = !telemetry.vents.inletClosed;
+        status.chamberTrend = chamberTrend(now);
         return status;
+    }
+
+    // Whether the chamber air is warming or cooling: readings sampled every 10 s, compared 30 s
+    // apart. A change of 0.3 degrees shows an arrow, which stays until the change falls below
+    // 0.1 degrees, so it does not flicker at the threshold.
+    int chamberTrend(std::uint32_t now) {
+        const auto& reading = sensors_.values();
+        if (!reading.chamberValid) {
+            trendCount_ = 0;
+            trend_ = 0;
+            return trend_;
+        }
+        if (trendCount_ && now - trendAt_ < 10000) return trend_;
+        trendAt_ = now;
+        trendSamples_[trendNext_] = reading.chamberHundredths;
+        trendNext_ = (trendNext_ + 1) % trendSampleCount;
+        if (trendCount_ < trendSampleCount) ++trendCount_;
+        if (trendCount_ < trendSampleCount) return trend_;
+        // Full ring: the oldest sample is the next one to be overwritten.
+        const int change = reading.chamberHundredths - trendSamples_[trendNext_];
+        if (change >= 30) trend_ = 1;
+        else if (change <= -30) trend_ = -1;
+        else if ((trend_ > 0 && change < 10) || (trend_ < 0 && change > -10)) trend_ = 0;
+        return trend_;
     }
 
     static bool faultPage(Page page) {
@@ -1084,6 +1109,12 @@ private:
     std::uint32_t statusRpmAt_ = 0;
     std::uint32_t statusRpmCaptures_ = 0;
     int statusRpm_ = -1;
+    static constexpr unsigned trendSampleCount = 4; // 30 s between the oldest and newest.
+    int trendSamples_[trendSampleCount]{};
+    unsigned trendNext_ = 0;
+    unsigned trendCount_ = 0;
+    std::uint32_t trendAt_ = 0;
+    int trend_ = 0;
     std::uint32_t powerOnAt_ = 0;
     std::uint32_t noteAt_ = 0;
     std::uint32_t saveAt_ = 0;

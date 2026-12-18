@@ -143,14 +143,15 @@ int main(int argc, char* argv[]) {
         // Output status icons: fan, heater, rear vent, bottom vent, in one row in the climate
         // card's top-right corner above the captions, faint when idle.
         auto* climate = lv_obj_get_parent(findLabel(lv_scr_act(), "Humidity"));
-        // The images, in order: the chamber's dryer outline, then the four status icons.
-        lv_obj_t* images[5]{};
+        // The images, in order: the chamber's box, its trend arrow, then the four status icons.
+        lv_obj_t* images[6]{};
         for (unsigned i = 0, found = 0; i < lv_obj_get_child_cnt(climate); ++i) {
             auto* child = lv_obj_get_child(climate, static_cast<int>(i));
             if (lv_obj_check_type(child, &lv_img_class)) images[found++] = child;
         }
         auto* box = images[0];
-        lv_obj_t* const* icons = images + 1;
+        assert(images[5] && images[1] == lv_obj_get_child(climate, static_cast<int>(lv_obj_get_index(images[0]) + 2)));
+        lv_obj_t* const* icons = images + 2;
         assert(box && box->coords.x2 < findLabel(lv_scr_act(), "23 °C")->coords.x1);
         auto* fan = icons[0];
         auto* heater = icons[1];
@@ -178,7 +179,30 @@ int main(int argc, char* argv[]) {
         assert(lv_img_get_src(rear) != closedRear);
         auto* rpm = findLabel(lv_scr_act(), "2350");
         assert(rpm && rpm->coords.x2 < fan->coords.x1 && fan->coords.x1 - rpm->coords.x2 <= 8);
+        // Chamber trend: red up while warming, blue down while cooling, just after the
+        // temperature, and hidden while steady.
+        const auto* chamber = findLabel(lv_scr_act(), "23 °C");
+        lv_obj_t* trend = nullptr;
+        for (unsigned i = 0; i < lv_obj_get_child_cnt(climate); ++i) {
+            auto* child = lv_obj_get_child(climate, static_cast<int>(i));
+            if (lv_obj_check_type(child, &lv_img_class) && child->coords.y1 < chamber->coords.y2 &&
+                child->coords.x1 > chamber->coords.x1 && child->coords.x1 < card.x1 + 160) {
+                trend = child;
+            }
+        }
+        assert(trend && lv_obj_has_flag(trend, LV_OBJ_FLAG_HIDDEN));
+        running.chamberTrend = 1;
+        ui.updateStatus(running);
+        tick();
+        assert(!lv_obj_has_flag(trend, LV_OBJ_FLAG_HIDDEN));
+        assert(trend->coords.x1 > chamber->coords.x2 && trend->coords.x1 - chamber->coords.x2 <= 6);
+        const void* const up = lv_img_get_src(trend);
         saveFrame(output, "home-status");
+        running.chamberTrend = -1;
+        ui.updateStatus(running);
+        tick();
+        assert(!lv_obj_has_flag(trend, LV_OBJ_FLAG_HIDDEN) && lv_img_get_src(trend) != up);
+        saveFrame(output, "home-cooling");
         ui.updateStatus({});
         tick();
         assert(!hasLabel(lv_scr_act(), "2350") && lv_img_get_src(rear) == closedRear);
@@ -764,6 +788,7 @@ int main(int argc, char* argv[]) {
         OutputStatus status;
         status.fan = status.heater = status.ventOpen[0] = status.ventOpen[1] = true;
         status.fanRpm = 2350;
+        status.chamberTrend = 1;
         dryingPreview.updateStatus(status);
     }
     assert(hasLabel(lv_scr_act(), "65 °C") && hasLabel(lv_scr_act(), "26 %RH"));
