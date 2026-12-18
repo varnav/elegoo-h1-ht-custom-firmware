@@ -42,10 +42,11 @@ struct OutputStatus {
     bool fan = false;
     int fanRpm = -1; // Measured from the tachometer; -1 until the first window completes.
     bool heater = false;
+    bool spool = false; // The spool motor is turning.
     bool ventOpen[2]{}; // Rear (exhaust), bottom (inlet).
     int chamberTrend = 0; // 1 warming, -1 cooling, 0 steady or not yet known.
     bool operator==(const OutputStatus& other) const {
-        return fan == other.fan && fanRpm == other.fanRpm && heater == other.heater &&
+        return fan == other.fan && fanRpm == other.fanRpm && heater == other.heater && spool == other.spool &&
                chamberTrend == other.chamberTrend &&
                ventOpen[0] == other.ventOpen[0] && ventOpen[1] == other.ventOpen[1];
     }
@@ -115,6 +116,7 @@ private:
     lv_obj_t* statusFan_ = nullptr;
     lv_obj_t* statusRpm_ = nullptr;
     lv_obj_t* statusHeater_ = nullptr;
+    lv_obj_t* statusSpool_ = nullptr;
     lv_obj_t* statusVent_[2]{};
     lv_obj_t* chamberTrend_ = nullptr; // Arrow after the chamber temperature.
     OutputStatus status_;

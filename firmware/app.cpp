@@ -385,15 +385,20 @@ private:
         }
         heaterTicksSeen_ = telemetry.heaterOnTicks;
         status.heater = heaterSeen_ && now - heaterSeenAt_ < heaterIconHoldMs;
+        // The output code turns the spool when the cycle asks for rotation and the fan has airflow.
+        status.spool = cycle_.outputs(now).motor && hardware::airflowReady();
         status.ventOpen[0] = !telemetry.vents.exhaustClosed;
         status.ventOpen[1] = !telemetry.vents.inletClosed;
         status.chamberTrend = chamberTrend(now);
         return status;
     }
 
-    // Whether the chamber air is warming or cooling: readings sampled every 10 s, compared 30 s
-    // apart. A change of 0.3 degrees shows an arrow, which stays until the change falls below
-    // 0.1 degrees, so it does not flicker at the threshold.
+    // Whether the chamber air is warming or cooling. The reading is sampled every 10 s and the
+    // last 2 minutes kept; the average of the newest three samples is compared with the oldest
+    // three, which cancels sensor jitter and rides out the small swings while the heater holds
+    // temperature. A 1 degree difference shows an arrow, which stays until the difference falls
+    // below 0.4 degrees, so it does not flicker at the threshold. Comparison starts after one
+    // minute of samples.
     int chamberTrend(std::uint32_t now) {
         const auto& reading = sensors_.values();
         if (!reading.chamberValid) {
@@ -406,12 +411,20 @@ private:
         trendSamples_[trendNext_] = reading.chamberHundredths;
         trendNext_ = (trendNext_ + 1) % trendSampleCount;
         if (trendCount_ < trendSampleCount) ++trendCount_;
-        if (trendCount_ < trendSampleCount) return trend_;
-        // Full ring: the oldest sample is the next one to be overwritten.
-        const int change = reading.chamberHundredths - trendSamples_[trendNext_];
-        if (change >= 30) trend_ = 1;
-        else if (change <= -30) trend_ = -1;
-        else if ((trend_ > 0 && change < 10) || (trend_ < 0 && change > -10)) trend_ = 0;
+        if (trendCount_ < 6) return trend_;
+        // The oldest sample sits trendCount_ places behind the next write position.
+        const auto sample = [&](unsigned age) {
+            return trendSamples_[(trendNext_ + trendSampleCount - 1 - age) % trendSampleCount];
+        };
+        int newest = 0, oldest = 0;
+        for (unsigned i = 0; i < 3; ++i) {
+            newest += sample(i);
+            oldest += sample(trendCount_ - 1 - i);
+        }
+        const int change = (newest - oldest) / 3;
+        if (change >= 100) trend_ = 1;
+        else if (change <= -100) trend_ = -1;
+        else if ((trend_ > 0 && change < 40) || (trend_ < 0 && change > -40)) trend_ = 0;
         return trend_;
     }
 
@@ -1109,7 +1122,7 @@ private:
     std::uint32_t statusRpmAt_ = 0;
     std::uint32_t statusRpmCaptures_ = 0;
     int statusRpm_ = -1;
-    static constexpr unsigned trendSampleCount = 4; // 30 s between the oldest and newest.
+    static constexpr unsigned trendSampleCount = 13; // 2 minutes between the oldest and newest.
     int trendSamples_[trendSampleCount]{};
     unsigned trendNext_ = 0;
     unsigned trendCount_ = 0;

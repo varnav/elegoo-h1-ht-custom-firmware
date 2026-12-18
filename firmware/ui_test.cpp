@@ -143,37 +143,39 @@ int main(int argc, char* argv[]) {
         // Output status icons: fan, heater, rear vent, bottom vent, in one row in the climate
         // card's top-right corner above the captions, faint when idle.
         auto* climate = lv_obj_get_parent(findLabel(lv_scr_act(), "Humidity"));
-        // The images, in order: the chamber's box, its trend arrow, then the four status icons.
-        lv_obj_t* images[6]{};
+        // The images, in order: the chamber's box, its trend arrow, then the five status icons.
+        lv_obj_t* images[7]{};
         for (unsigned i = 0, found = 0; i < lv_obj_get_child_cnt(climate); ++i) {
             auto* child = lv_obj_get_child(climate, static_cast<int>(i));
             if (lv_obj_check_type(child, &lv_img_class)) images[found++] = child;
         }
         auto* box = images[0];
-        assert(images[5] && images[1] == lv_obj_get_child(climate, static_cast<int>(lv_obj_get_index(images[0]) + 2)));
+        assert(images[6] && images[1] == lv_obj_get_child(climate, static_cast<int>(lv_obj_get_index(images[0]) + 2)));
         lv_obj_t* const* icons = images + 2;
         assert(box && box->coords.x2 < findLabel(lv_scr_act(), "23 °C")->coords.x1);
         auto* fan = icons[0];
         auto* heater = icons[1];
-        auto* rear = icons[2];
-        auto* bottom = icons[3];
+        auto* spool = icons[2];
+        auto* rear = icons[3];
+        auto* bottom = icons[4];
         assert(bottom);
         ui.updateStatus({});
         tick();
         const auto& card = climate->coords;
         const auto* caption = findLabel(lv_scr_act(), "Humidity");
-        for (unsigned i = 0; i < 4; ++i) {
+        for (unsigned i = 0; i < 5; ++i) {
             assert(lv_obj_get_style_img_opa(icons[i], 0) == LV_OPA_40);
             assert(icons[i]->coords.x2 < card.x2 - 8 && icons[i]->coords.y2 < caption->coords.y1);
             if (i) assert(icons[i - 1]->coords.x2 < icons[i]->coords.x1);
         }
         const void* const closedRear = lv_img_get_src(rear);
         OutputStatus running;
-        running.fan = running.heater = true;
+        running.fan = running.heater = running.spool = true;
         running.fanRpm = 2350;
         running.ventOpen[0] = true;
         ui.updateStatus(running);
         tick();
+        assert(lv_obj_get_style_img_opa(spool, 0) == LV_OPA_COVER);
         assert(lv_obj_get_style_img_opa(fan, 0) == LV_OPA_COVER && lv_obj_get_style_img_opa(heater, 0) == LV_OPA_COVER);
         assert(lv_obj_get_style_img_opa(rear, 0) == LV_OPA_COVER && lv_obj_get_style_img_opa(bottom, 0) == LV_OPA_40);
         assert(lv_img_get_src(rear) != closedRear);
@@ -786,7 +788,7 @@ int main(int argc, char* argv[]) {
     dryingPreview.update(example, {6450, 260, 6500, true, true, lv_tick_get()});
     {
         OutputStatus status;
-        status.fan = status.heater = status.ventOpen[0] = status.ventOpen[1] = true;
+        status.fan = status.heater = status.spool = status.ventOpen[0] = status.ventOpen[1] = true;
         status.fanRpm = 2350;
         status.chamberTrend = 1;
         dryingPreview.updateStatus(status);

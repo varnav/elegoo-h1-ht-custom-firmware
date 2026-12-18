@@ -16,7 +16,7 @@ import tempfile
 
 LVGL_DIR = os.environ.get("LVGL_DIR", "../../lvgl")
 FONT_AWESOME = os.path.join(LVGL_DIR, "scripts/built_in_font/FontAwesome5-Solid+Brands+Regular.woff")
-GLYPHS = {"fan": 0xF72E, "heater": 0xF06D}  # WIND, FIRE.
+GLYPHS = {"fan": 0xF72E, "heater": 0xF06D, "spool": 0xF2F1}  # WIND, FIRE, SYNC-ALT (spool turning).
 GLYPH_SIZE = 18
 VENT_SIZE = 18  # The outlines are drawn on a 14 x 14 grid and scaled to this.
 GRID = 14
