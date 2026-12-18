@@ -251,10 +251,12 @@ struct ScreenBuilder {
         return icon;
     }
 
-    // Fan with its speed, heater, then the rear and bottom vents, tiny, in the top-right corner.
+    // Fan speed and fan, heater, then the rear and bottom vents, tiny, in the top-right corner.
+    // The speed is right-aligned against the fan icon, so the row stays compact while it is off.
     void statusIcons(lv_obj_t* climate) {
-        ui.statusFan_ = statusIcon(climate, fanImage, 232);
-        ui.statusRpm_ = text(climate, "", 252, 8, &lv_font_montserrat_14, accent);
+        ui.statusRpm_ = text(climate, "", 234, 8, &lv_font_montserrat_14, accent, 44);
+        lv_obj_set_style_text_align(ui.statusRpm_, LV_TEXT_ALIGN_RIGHT, 0);
+        ui.statusFan_ = statusIcon(climate, fanImage, 284);
         ui.statusHeater_ = statusIcon(climate, heaterImage, 306);
         for (unsigned i = 0; i < 2; ++i) {
             ui.statusVent_[i] = statusIcon(climate, ventImages[i][0], static_cast<int>(324 + 20 * i));
@@ -275,6 +277,8 @@ struct ScreenBuilder {
         text(climate, "Humidity", 251, 34, &lv_font_montserrat_14, muted);
         ui.chamber_ = text(climate, "--", 62, 54, &lv_font_montserrat_24);
         ui.humidity_ = text(climate, "--", 251, 54, &lv_font_montserrat_24);
+        // Chamber air from the humidity sensor, small, level with the status icons.
+        ui.homeChamber_ = text(climate, "--", 16, 8, &lv_font_montserrat_14, muted);
         statusIcons(climate);
         const bool active = cycle.cycleExists();
         const auto edit = active || cycle.nonStop() ? Action::none : Action::editCustom;
@@ -911,7 +915,7 @@ void Ui::show(Page page, const Cycle& cycle, const UiContext& context) {
     }
     if (destination != Action::none) selectTab(destination);
     chamber_ = humidity_ = thermistor_ = time_ = progress_ = nullptr;
-    statusFan_ = statusRpm_ = statusHeater_ = statusVent_[0] = statusVent_[1] = nullptr;
+    statusFan_ = statusRpm_ = statusHeater_ = statusVent_[0] = statusVent_[1] = homeChamber_ = nullptr;
     statusShown_ = false;
     temperatureSlider_ = fanValue_ = rotationValue_ = lid_ = manualFan_ = homeAction_ = nullptr;
     filamentReminder_ = nullptr;
@@ -1247,6 +1251,15 @@ void Ui::update(const Cycle& cycle, const Readings& values) {
                 temperature(buffer, values.chamberHundredths, fahrenheit, values.chamberValid);
             }
             replace(chamber_, buffer);
+        }
+        if (homeChamber_ && (unitChanged || airChanged)) {
+            if (values.chamberValid) {
+                const int t = inChosenUnit(values.chamberHundredths, fahrenheit);
+                lv_snprintf(buffer, sizeof buffer, "%d °%c", (t + (t >= 0 ? 50 : -50)) / 100, fahrenheit ? 'F' : 'C');
+                replace(homeChamber_, buffer);
+            } else {
+                replace(homeChamber_, "--");
+            }
         }
         if (humidity_ && (chamberChanged || displayed_.humidityTenths != values.humidityTenths)) {
             if (values.chamberValid) {

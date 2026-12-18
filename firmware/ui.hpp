@@ -107,6 +107,7 @@ private:
     bool displayedFahrenheit_ = false;
     lv_obj_t* chamber_ = nullptr;
     lv_obj_t* humidity_ = nullptr;
+    lv_obj_t* homeChamber_ = nullptr; // Chamber air, top-left of the climate card.
     lv_obj_t* statusFan_ = nullptr;
     lv_obj_t* statusRpm_ = nullptr;
     lv_obj_t* statusHeater_ = nullptr;

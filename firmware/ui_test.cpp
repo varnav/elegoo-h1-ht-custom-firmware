@@ -125,6 +125,14 @@ int main(int argc, char* argv[]) {
     ui.show(Page::home, cycle);
     ui.update(cycle, sample);
     assert(hasLabel(lv_scr_act(), "27 °C") && hasLabel(lv_scr_act(), "19 %RH"));
+    {
+        // Chamber air, small, in the card's top-left corner above the "Heater" caption.
+        tick();
+        auto* chamber = findLabel(lv_scr_act(), "23 °C");
+        const auto* caption = findLabel(lv_scr_act(), "Heater");
+        assert(chamber && lv_obj_get_style_text_font(chamber, 0) == &lv_font_montserrat_14);
+        assert(chamber->coords.y2 < caption->coords.y1 && chamber->coords.x1 < caption->coords.x1);
+    }
     auto* nav = lv_obj_get_child(lv_scr_act(), 0);
     for (unsigned i = 0; i < 3; ++i) {
         auto* tab = lv_obj_get_child(nav, i);
@@ -165,7 +173,7 @@ int main(int argc, char* argv[]) {
         assert(lv_obj_get_style_img_opa(rear, 0) == LV_OPA_COVER && lv_obj_get_style_img_opa(bottom, 0) == LV_OPA_40);
         assert(lv_img_get_src(rear) != closedRear);
         auto* rpm = findLabel(lv_scr_act(), "2350");
-        assert(rpm && rpm->coords.x1 > fan->coords.x2 && rpm->coords.x2 < heater->coords.x1);
+        assert(rpm && rpm->coords.x2 < fan->coords.x1 && fan->coords.x1 - rpm->coords.x2 <= 8);
         saveFrame(output, "home-status");
         ui.updateStatus({});
         tick();
