@@ -7,7 +7,14 @@ ifneq ($(TOUCH_I2C_ADDRESS),)
 override BUILD := $(BUILD)/touch-$(TOUCH_I2C_ADDRESS)
 endif
 VERSION := $(shell sed -n 's/.*define H1_VERSION "\(.*\)"/\1/p' version.hpp)
-BUILD_NUMBER := $(shell sed -n 's/.*define H1_BUILD "\(.*\)"/\1/p' version.hpp)
+# The build number is the build time, YYMMDDHHMM, fixed once per make run. Pass
+# BUILD_NUMBER=... on the command line to rebuild a given number.
+ifneq ($(origin BUILD_NUMBER),command line)
+BUILD_NUMBER := $(shell date +%y%m%d%H%M)
+endif
+# version.hpp takes H1_BUILD from this header; it is rewritten only when the number changes,
+# so only files that show the number are recompiled.
+BUILD_HEADER := $(BUILD)/build_number.hpp
 TARGET := $(BUILD)/h1ht-beta-$(VERSION)-build$(BUILD_NUMBER)
 PACKAGE ?= $(BUILD)/ELEGOO_H1_HT_Beta_$(VERSION)_build$(BUILD_NUMBER).zip
 LVGL_DIR ?= ../lvgl
@@ -34,16 +41,21 @@ ARM_OBJECTS := $(addprefix $(BUILD)/app/,$(APP:.cpp=.o)) \
                $(addprefix $(BUILD)/lvgl/,$(LVGL_C:.c=.o))
 HOST_LVGL := $(addprefix $(BUILD)/host/,$(LVGL_C:.c=.o))
 
-.PHONY: all check-lvgl package test preview hardware-test
+.PHONY: all check-lvgl package test preview hardware-test FORCE
 all: $(TARGET).bin
 
 check-lvgl:
 	@test -f "$(LVGL_DIR)/lvgl.h" || { echo "Set LVGL_DIR to LVGL v8.3.11 source"; exit 1; }
 	@awk '/^#define LVGL_VERSION_MAJOR / {a=$$3} /^#define LVGL_VERSION_MINOR / {b=$$3} /^#define LVGL_VERSION_PATCH / {c=$$3} END {exit !(a==8 && b==3 && c==11)}' "$(LVGL_DIR)/lvgl.h" || { echo "LVGL v8.3.11 required"; exit 1; }
 
-$(BUILD)/app/%.o: %.cpp | check-lvgl
+$(BUILD_HEADER): FORCE
 	@mkdir -p $(@D)
-	$(CROSS)g++ $(ARM_CPP) $(LV_CONF) -I$(REFERENCE) -MMD -MP -c $< -o $@
+	@echo '#define H1_BUILD "$(BUILD_NUMBER)"' > $@.new
+	@if cmp -s $@.new $@; then rm $@.new; else mv $@.new $@; fi
+
+$(BUILD)/app/%.o: %.cpp | check-lvgl $(BUILD_HEADER)
+	@mkdir -p $(@D)
+	$(CROSS)g++ $(ARM_CPP) $(LV_CONF) -I$(BUILD) -I$(REFERENCE) -MMD -MP -c $< -o $@
 
 $(BUILD)/hal/%.o: $(REFERENCE)/%.cpp
 	@mkdir -p $(@D)
@@ -85,8 +97,8 @@ $(BUILD)/cycle_test: $(HOST_CYCLE_SOURCES) $(HOST_CYCLE_HEADERS)
 test: $(BUILD)/cycle_test
 	"$<"
 
-$(BUILD)/ui_test: ui_test.cpp ui.cpp cycle.cpp service.cpp storage.cpp $(HOST_LVGL) ui.hpp cycle.hpp
-	$(HOST_CXX) -std=c++17 $(COMMON) $(LV_CONF) -I$(REFERENCE) \
+$(BUILD)/ui_test: ui_test.cpp ui.cpp cycle.cpp service.cpp storage.cpp $(HOST_LVGL) ui.hpp cycle.hpp $(BUILD_HEADER)
+	$(HOST_CXX) -std=c++17 $(COMMON) $(LV_CONF) -I$(BUILD) -I$(REFERENCE) \
 		ui_test.cpp ui.cpp cycle.cpp service.cpp storage.cpp $(HOST_LVGL) -Wl,--gc-sections -o $@
 
 preview: $(BUILD)/ui_test

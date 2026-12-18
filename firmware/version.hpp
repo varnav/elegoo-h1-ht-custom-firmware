@@ -1,6 +1,13 @@
 #pragma once
 
-// The Makefile reads these two lines to name the firmware and update files.
-// H1_VERSION follows upstream releases; H1_BUILD counts builds of this branch on top of it.
+// H1_VERSION follows upstream releases; the Makefile reads it to name the firmware and update files.
 #define H1_VERSION "0.21"
-#define H1_BUILD "2612181258"
+
+// H1_BUILD is the build time, YYMMDDHHMM, which the Makefile writes to build/build_number.hpp.
+// A build outside the Makefile shows "dev".
+#if __has_include("build_number.hpp")
+#include "build_number.hpp"
+#endif
+#ifndef H1_BUILD
+#define H1_BUILD "dev"
+#endif
