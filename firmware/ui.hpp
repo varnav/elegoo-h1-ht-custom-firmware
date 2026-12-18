@@ -41,6 +41,17 @@ struct Readings {
     std::uint32_t thermistorAt = 0;
 };
 
+// What the outputs are doing now, for the home screen's status icons.
+struct OutputStatus {
+    bool fan = false;
+    bool heater = false;
+    bool ventOpen[2]{}; // Back (exhaust), bottom (inlet).
+    bool operator==(const OutputStatus& other) const {
+        return fan == other.fan && heater == other.heater && ventOpen[0] == other.ventOpen[0] &&
+               ventOpen[1] == other.ventOpen[1];
+    }
+};
+
 inline constexpr unsigned faultRowsPerPage = 3;
 
 struct UiContext {
@@ -63,6 +74,8 @@ public:
     void updateCustom(const Filament& draft, bool fahrenheit);
     void updateTest(const SelfTest& test);
     void updateManual(const ManualControl& manual);
+    // Lights the home screen's fan, heater and vent icons; does nothing on other pages.
+    void updateStatus(const OutputStatus& status);
     void updateChart(const History& history, bool fahrenheit);
     void updateUartMessages(const char* messages);
     const char* profileNameDraft() const;
@@ -103,6 +116,12 @@ private:
     bool displayedFahrenheit_ = false;
     lv_obj_t* chamber_ = nullptr;
     lv_obj_t* homeChamber_ = nullptr; // Chamber air under the heater reading on Home.
+    lv_obj_t* statusFan_ = nullptr;
+    lv_obj_t* statusHeater_ = nullptr;
+    lv_obj_t* statusVent_[2]{};  // Slats shown while the vent is open.
+    lv_obj_t* statusVentShut_[2]{}; // Solid block shown while it is closed.
+    OutputStatus status_;
+    bool statusShown_ = false;
     lv_obj_t* humidity_ = nullptr;
     lv_obj_t* thermistor_ = nullptr;
     lv_obj_t* time_ = nullptr;

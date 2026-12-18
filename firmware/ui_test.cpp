@@ -203,6 +203,42 @@ int main(int argc, char* argv[]) {
     assert(hasLabel(lv_scr_act(), "Chamber") && hasLabel(lv_scr_act(), "23 °C"));
     tick();
     assert(findLabel(lv_scr_act(), "Chamber")->coords.x2 + 4 < findLabel(lv_scr_act(), "23 °C")->coords.x1);
+    {
+        // Status icons: idle shows everything dim and both vents shut.
+        auto* fan = findLabel(lv_scr_act(), "\xEF\x9C\xAE");
+        auto* heater = findLabel(lv_scr_act(), "\xEF\x81\xAD");
+        assert(fan && heater);
+        ui.updateStatus({});
+        tick();
+        assert(lv_obj_get_style_text_opa(fan, 0) == LV_OPA_40 && lv_obj_get_style_text_opa(heater, 0) == LV_OPA_40);
+        auto* climate = lv_obj_get_parent(fan);
+        // Every icon stays inside the card, right of "Humidity"'s badge and above its caption.
+        const auto& card = climate->coords;
+        const auto* humidity = findLabel(lv_scr_act(), "Humidity");
+        for (unsigned i = 0; i < lv_obj_get_child_cnt(climate); ++i) {
+            auto* child = lv_obj_get_child(climate, static_cast<int>(i));
+            if (child == fan || child == heater || lv_obj_get_child_cnt(child) == 3 || lv_obj_get_child_cnt(child) == 2) {
+                if (lv_obj_has_flag(child, LV_OBJ_FLAG_HIDDEN) || child->coords.y1 > humidity->coords.y1) continue;
+                assert(child->coords.x2 < card.x2 - 8 && child->coords.y2 < humidity->coords.y1);
+            }
+        }
+        OutputStatus running;
+        running.fan = running.heater = true;
+        running.ventOpen[0] = true;
+        ui.updateStatus(running);
+        tick();
+        assert(lv_obj_get_style_text_opa(fan, 0) == LV_OPA_COVER && lv_obj_get_style_text_opa(heater, 0) == LV_OPA_COVER);
+        unsigned visibleSlats = 0, visibleBlocks = 0;
+        for (unsigned i = 0; i < lv_obj_get_child_cnt(climate); ++i) {
+            auto* child = lv_obj_get_child(climate, static_cast<int>(i));
+            if (lv_obj_has_flag(child, LV_OBJ_FLAG_HIDDEN)) continue;
+            if (lv_obj_get_child_cnt(child) == 3) ++visibleSlats;
+            if (lv_obj_get_child_cnt(child) == 2) ++visibleBlocks;
+        }
+        assert(visibleSlats == 1 && visibleBlocks == 1);
+        saveFrame(output, "home-status");
+        ui.updateStatus({});
+    }
     auto* nav = lv_obj_get_child(lv_scr_act(), 0);
     for (unsigned i = 0; i < 3; ++i) {
         auto* tab = lv_obj_get_child(nav, i);
@@ -885,6 +921,11 @@ int main(int argc, char* argv[]) {
     Ui dryingPreview;
     dryingPreview.show(Page::home, example);
     dryingPreview.update(example, {6450, 260, 6500, true, true, lv_tick_get()});
+    {
+        OutputStatus drying;
+        drying.fan = drying.heater = drying.ventOpen[0] = drying.ventOpen[1] = true;
+        dryingPreview.updateStatus(drying);
+    }
     assert(hasLabel(lv_scr_act(), "65 °C") && hasLabel(lv_scr_act(), "26 %RH"));
     saveFrame(output, "home-drying");
 

@@ -258,6 +258,31 @@ struct ScreenBuilder {
         }
     }
 
+    // A tiny vent: open shows three slats, closed one solid block. Vertical slats are the back
+    // vent, horizontal ones the bottom vent.
+    void ventIcon(lv_obj_t* parent, int x, int y, bool vertical, unsigned index) {
+        auto* open = panel(parent, {x, y, 14, 14}, card);
+        for (int i = 0; i < 3; ++i) {
+            const int offset = i * 5 + 1;
+            panel(open, vertical ? Rect{offset, 0, 2, 14} : Rect{0, offset, 14, 2}, accent, 1);
+        }
+        auto* shut = panel(parent, {x, y, 14, 14}, muted, 2);
+        for (int i = 1; i < 3; ++i) {
+            const int offset = i * 5 - 1;
+            panel(shut, vertical ? Rect{offset, 0, 1, 14} : Rect{0, offset, 14, 1}, card);
+        }
+        ui.statusVent_[index] = open;
+        ui.statusVentShut_[index] = shut;
+    }
+
+    // Fan, heater, back vent and bottom vent, tiny, in the climate card's top-right corner.
+    void statusIcons(lv_obj_t* climate) {
+        ui.statusFan_ = text(climate, "\xEF\x9C\xAE", 282, 8, &h1_font_14, muted);     // FontAwesome WIND.
+        ui.statusHeater_ = text(climate, "\xEF\x81\xAD", 306, 8, &h1_font_14, muted);  // FontAwesome FIRE.
+        ventIcon(climate, 326, 10, true, 0);
+        ventIcon(climate, 346, 10, false, 1);
+    }
+
     lv_obj_t* homeTile(int x, int y, Icon icon, const char* name, Action action) {
         auto* box = panel(root, {x, y, 181, 78}, card, 15);
         if (action != Action::none) bind(box, action);
@@ -284,6 +309,7 @@ struct ScreenBuilder {
         text(climate, "Chamber", 62, 93, &h1_font_14, muted);
         ui.homeChamber_ = text(climate, "--", 136, 93, &h1_font_14);
         ui.humidity_ = text(climate, "--", 251, 54, &h1_font_24);
+        statusIcons(climate);
         const bool active = cycle.cycleExists();
         const auto edit = active || cycle.nonStop() ? Action::none : Action::editCustom;
         char value[24];
@@ -1056,6 +1082,8 @@ void Ui::show(Page page, const Cycle& cycle, const UiContext& context) {
     }
     if (destination != Action::none) selectTab(destination);
     chamber_ = homeChamber_ = humidity_ = thermistor_ = time_ = progress_ = nullptr;
+    statusFan_ = statusHeater_ = statusVent_[0] = statusVent_[1] = statusVentShut_[0] = statusVentShut_[1] = nullptr;
+    statusShown_ = false;
     temperatureSlider_ = fanValue_ = rotationValue_ = lid_ = manualFan_ = homeAction_ = nullptr;
     filamentReminder_ = nullptr;
     humidityHoldSlider_ = humidityHoldLabel_ = nullptr;
@@ -1298,6 +1326,31 @@ void Ui::updateTest(const SelfTest& test) {
         lv_obj_add_flag(testNo_, LV_OBJ_FLAG_HIDDEN);
         replace(testPrompt_, test.active() ? "Lid detection bypassed during testing. Keep clear." :
                 (*test.detail() ? test.detail() : "Select a component to test again."));
+    }
+}
+
+void Ui::updateStatus(const OutputStatus& status) {
+    if (!statusFan_ || (statusShown_ && status == status_)) return;
+    status_ = status;
+    statusShown_ = true;
+    // Off icons stay faintly visible so the row keeps its shape.
+    const auto light = [](lv_obj_t* icon, bool on, unsigned color) {
+        lv_obj_set_style_text_color(icon, lv_color_hex(on ? color : muted), 0);
+        lv_obj_set_style_text_opa(icon, on ? LV_OPA_COVER : LV_OPA_40, 0);
+    };
+    light(statusFan_, status.fan, accent);
+    light(statusHeater_, status.heater, palette->hotGlyph);
+    for (unsigned i = 0; i < 2; ++i) {
+        const bool open = status.ventOpen[i];
+        if (open) {
+            lv_obj_clear_flag(statusVent_[i], LV_OBJ_FLAG_HIDDEN);
+            lv_obj_add_flag(statusVentShut_[i], LV_OBJ_FLAG_HIDDEN);
+        } else {
+            lv_obj_add_flag(statusVent_[i], LV_OBJ_FLAG_HIDDEN);
+            lv_obj_clear_flag(statusVentShut_[i], LV_OBJ_FLAG_HIDDEN);
+        }
+        // A solid block reads heavier than a dim glyph, so it is fainter.
+        lv_obj_set_style_bg_opa(statusVentShut_[i], LV_OPA_30, 0);
     }
 }
 

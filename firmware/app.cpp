@@ -331,6 +331,15 @@ public:
 
         updateSound(board::milliseconds());
         ui_.update(cycle_, sensors_.values());
+        {
+            const auto telemetry = hardware::telemetry();
+            OutputStatus status;
+            status.fan = telemetry.fanDuty != 0;
+            status.heater = telemetry.heaterOn;
+            status.ventOpen[0] = !telemetry.vents.exhaustClosed;
+            status.ventOpen[1] = !telemetry.vents.inletClosed;
+            ui_.updateStatus(status);
+        }
         if (cycle_.settings.uartEnabled) {
             const auto& reading = sensors_.values();
             uart::update(now, {reading.chamberHundredths, reading.thermistorHundredths, inputs.humidityTenths,

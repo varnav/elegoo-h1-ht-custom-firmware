@@ -90,7 +90,7 @@ Manual control, including reverse rotation, has been checked on a physical dryer
 
 ### Theme
 
-The home screen shows the heater temperature in large type with the chamber air temperature beneath it.
+The home screen shows the heater temperature in large type with the chamber air temperature beneath it. Tiny icons in the top-right corner of that card show the outputs: the fan (wind), the heater (flame), then the back vent (vertical slats) and the bottom vent (horizontal slats). A coloured icon means running or open; a faint one, off or closed, and a closed vent shows as a solid block. The vent icons follow the closed-position switches.
 
 **Settings → Display → Theme** switches between the default blue look and **Amber**, a warm sodium street-lamp yellow on dark brown. The change applies at once and is saved with the other settings. Older firmware ignores the setting and shows the default look.
 
