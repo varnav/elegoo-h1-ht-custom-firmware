@@ -377,7 +377,7 @@ private:
         const auto telemetry = hardware::telemetry();
         OutputStatus status;
         status.fan = telemetry.fanDuty != 0;
-        // Fan speed averaged over 5 s windows, so the readout stays steady: each pulse is 6 RPM.
+        // Fan speed averaged over 3 s windows, so the readout stays steady: each pulse is 10 RPM.
         // Blank until the first window completes.
         if (!status.fan) {
             statusRpm_ = -1;
@@ -1253,7 +1253,7 @@ private:
     std::uint32_t heaterTicksSeen_ = 0;
     std::uint32_t heaterSeenAt_ = 0;
     bool heaterSeen_ = false;
-    RpmMeter statusRpmMeter_{5000};
+    RpmMeter statusRpmMeter_{3000};
     int statusRpm_ = -1;
     // Start skipped the filament reminder because rotation was off; show it before resuming
     // if rotation has been turned on since.
