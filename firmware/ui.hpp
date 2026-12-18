@@ -79,6 +79,8 @@ public:
     void update(const Cycle& cycle, const Readings& values);
     // Lights the fan, heater and vent icons on Home; does nothing on other pages.
     void updateStatus(const OutputStatus& status);
+    // The start confirmation asks to close the lid only while it is open.
+    void updateLid(bool open);
     // Keeps the chamber trend arrow just after the chamber temperature, whatever its width.
     void placeChamberTrend();
     void updateCustom(const Filament& draft, bool fahrenheit);
@@ -128,6 +130,8 @@ private:
     lv_obj_t* statusHeater_ = nullptr;
     lv_obj_t* statusSpool_ = nullptr;
     lv_obj_t* statusLid_ = nullptr;
+    lv_obj_t* startLidNote_ = nullptr; // The start confirmation's amber note.
+    bool startSecure_ = false;         // That note also asks to secure the filament.
     lv_obj_t* statusVent_[2]{};
     lv_obj_t* chamberTrend_ = nullptr; // Arrow after the chamber temperature.
     OutputStatus status_;

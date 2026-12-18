@@ -332,6 +332,7 @@ public:
         updateSound(board::milliseconds());
         ui_.update(cycle_, sensors_.values());
         ui_.updateStatus(outputStatus(now, inputs));
+        ui_.updateLid(inputs.lidOpen);
         if (cycle_.settings.uartEnabled) {
             const auto& reading = sensors_.values();
             uart::update(now, {reading.chamberHundredths, reading.thermistorHundredths, inputs.humidityTenths,

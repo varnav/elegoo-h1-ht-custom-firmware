@@ -984,9 +984,10 @@ struct ScreenBuilder {
         text(root, cycle.nonStop() ? "No timer or humidity stop. Supervise the dryer and stop it manually. No restart after power loss." :
              "Secure the end of the filament to prevent tangling during rotation.",
              74, 92, &lv_font_montserrat_16, ink, 332);
-        const bool turning = cycle.settings.rotation != Rotation::off;
-        text(root, cycle.nonStop() && turning ? "Secure the filament and close the lid." : "Close the lid before starting.",
-             74, 188, &lv_font_montserrat_14, amber, 332);
+        // Asks to close the lid only while it is open; updateLid keeps it current.
+        ui.startSecure_ = cycle.nonStop() && cycle.settings.rotation != Rotation::off;
+        ui.startLidNote_ = text(root, "", 74, 188, &lv_font_montserrat_14, amber, 332);
+        ui.updateLid(true);
         button({161, 227, 115, 45}, "Cancel", Action::back);
         button({289, 227, 116, 45}, "Start", Action::confirm, true);
     }
@@ -1088,7 +1089,7 @@ void Ui::show(Page page, const Cycle& cycle, const UiContext& context) {
     }
     if (destination != Action::none) selectTab(destination);
     chamber_ = humidity_ = thermistor_ = time_ = progress_ = nullptr;
-    statusFan_ = statusRpm_ = statusHeater_ = statusSpool_ = statusLid_ = statusVent_[0] = statusVent_[1] = homeChamber_ = chamberTrend_ = nullptr;
+    statusFan_ = statusRpm_ = statusHeater_ = statusSpool_ = statusLid_ = startLidNote_ = statusVent_[0] = statusVent_[1] = homeChamber_ = chamberTrend_ = nullptr;
     statusShown_ = false;
     temperatureSlider_ = fanValue_ = rotationValue_ = lid_ = manualFan_ = homeAction_ = nullptr;
     filamentReminder_ = nullptr;
@@ -1460,6 +1461,13 @@ void Ui::updateStatus(const OutputStatus& status) {
     } else {
         lv_obj_add_flag(chamberTrend_, LV_OBJ_FLAG_HIDDEN);
     }
+}
+
+void Ui::updateLid(bool open) {
+    if (!startLidNote_) return;
+    const char* note = open ? (startSecure_ ? "Secure the filament and close the lid." : "Close the lid before starting.")
+                            : (startSecure_ ? "Secure the filament." : "");
+    if (std::strcmp(lv_label_get_text(startLidNote_), note) != 0) lv_label_set_text(startLidNote_, note);
 }
 
 void Ui::placeChamberTrend() {

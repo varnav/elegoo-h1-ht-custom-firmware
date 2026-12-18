@@ -346,7 +346,13 @@ int main(int argc, char* argv[]) {
     cycle.stop();
 
     ui.show(Page::start, cycle);
+    assert(hasLabel(lv_scr_act(), "Close the lid before starting."));
     saveFrame(output, "start");
+    // With the lid closed there is nothing to ask; opening it brings the note back.
+    ui.updateLid(false);
+    assert(!hasLabel(lv_scr_act(), "Close the lid before starting."));
+    ui.updateLid(true);
+    assert(hasLabel(lv_scr_act(), "Close the lid before starting."));
     tap(ui, 352, 248, Action::confirm);
 
     Cycle longCycle;
@@ -666,6 +672,12 @@ int main(int argc, char* argv[]) {
     assert(hasLabel(lv_scr_act(), "Non-stop") && hasLabel(lv_scr_act(), "Until stopped"));
     ui.show(Page::start, experiment);
     assert(hasLabel(lv_scr_act(), "Start non-stop drying?"));
+    if (experiment.settings.rotation != Rotation::off) {
+        ui.updateLid(false);
+        assert(hasLabel(lv_scr_act(), "Secure the filament.") &&
+               !hasLabel(lv_scr_act(), "Secure the filament and close the lid."));
+        ui.updateLid(true);
+    }
     saveFrame(output, "nonstop-start");
     tap(ui, 355, 245, Action::confirm);
     assert(experiment.start(0, ready) == StartResult::started);
