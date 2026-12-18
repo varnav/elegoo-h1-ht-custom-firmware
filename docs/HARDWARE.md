@@ -52,7 +52,7 @@
 | Card slot | microSD card, behind the top of the touchscreen. Read by the stock loader for updates. | | **[ELEGOO]** |
 | Header `CLK`, `DIO`, `GND`, `RST` | Debug/programming header | PA14, PA13 | **[Firmware]** |
 
-The firmware names its two vent channels `exhaust` and `inlet`. Which one is `VALVEA` and which is `VALVEB` is not documented.
+The firmware names its two vent channels `exhaust` and `inlet`. On a physical dryer, Manual control showed `exhaust` driving the rear (back) vent and `inlet` the bottom vent **[Device]**. Which of them is `VALVEA` and which is `VALVEB` is not documented.
 
 ## 4. Parts and markings
 
@@ -210,7 +210,7 @@ EXMC pin functions **[Inferred]** from the standard GD32F30x pinout: data D0–D
 
 - The `AT8833` package/suffix, its supply voltage, and whether it is connected to the firmware's vent signals and the vent motors.
 - The `U2` IC and pad functions on the `SPA001_wet_V1.1` vent board.
-- Which of `VALVEA` / `VALVEB` is the exhaust vent and which is the inlet vent.
+- Which of `VALVEA` / `VALVEB` connects the exhaust (rear) vent and which the inlet (bottom) vent.
 - The touch controller part number.
 - The humidity sensor part marking (expected to be an AHT20 or compatible).
 - The spool motor's full part number, type and coil wiring, and where its driver sits.
