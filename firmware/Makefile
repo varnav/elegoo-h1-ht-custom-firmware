@@ -7,10 +7,17 @@ ifneq ($(TOUCH_I2C_ADDRESS),)
 override BUILD := $(BUILD)/touch-$(TOUCH_I2C_ADDRESS)
 endif
 VERSION := $(shell sed -n 's/.*define H1_VERSION "\(.*\)"/\1/p' version.hpp)
-# The build number is the build time, YYMMDDHHMM, fixed once per make run. Pass
-# BUILD_NUMBER=... on the command line to rebuild a given number.
+# The build number names the source: the last commit's time (YYMMDDHHMM, local time) and short
+# hash, plus -dirty when files under firmware/ differ from that commit, e.g.
+# 2612181318-7345cb2-dirty. The same commit always builds the same number. Outside a git
+# checkout it falls back to the build time. Pass BUILD_NUMBER=... on the command line to override.
 ifneq ($(origin BUILD_NUMBER),command line)
+GIT_HASH := $(shell git rev-parse --short=7 HEAD 2>/dev/null)
+ifneq ($(GIT_HASH),)
+BUILD_NUMBER := $(shell git log -1 --format=%cd --date=format-local:%y%m%d%H%M)-$(GIT_HASH)$(shell git diff --quiet HEAD -- . || echo -dirty)
+else
 BUILD_NUMBER := $(shell date +%y%m%d%H%M)
+endif
 endif
 # version.hpp takes H1_BUILD from this header; it is rewritten only when the number changes,
 # so only files that show the number are recompiled.
