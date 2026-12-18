@@ -272,6 +272,10 @@ struct ScreenBuilder {
         lv_img_set_src(icon, &image);
         // Centre every icon on one row, whatever its height.
         lv_obj_set_pos(icon, static_cast<lv_coord_t>(x), static_cast<lv_coord_t>(18 - image.header.h / 2));
+        // Faint and muted, as for an idle output, until the first status update colours it.
+        lv_obj_set_style_img_recolor(icon, lv_color_hex(muted), 0);
+        lv_obj_set_style_img_recolor_opa(icon, LV_OPA_COVER, 0);
+        lv_obj_set_style_img_opa(icon, LV_OPA_40, 0);
         return icon;
     }
 
@@ -306,12 +310,11 @@ struct ScreenBuilder {
         ui.humidity_ = text(climate, "--", 251, 64, &lv_font_montserrat_24);
         // Chamber air from the humidity sensor, beside a tiny dryer outline, level with the status row.
         auto* box = statusIcon(climate, chamberImage, 16);
-        lv_obj_set_style_img_recolor(box, lv_color_hex(muted), 0);
-        lv_obj_set_style_img_recolor_opa(box, LV_OPA_COVER, 0);
+        lv_obj_set_style_img_opa(box, LV_OPA_COVER, 0);
         ui.homeChamber_ = text(climate, "--", 40, 9, &lv_font_montserrat_16, muted);
         // Red up while the chamber warms, blue down while it cools; hidden while steady.
         ui.chamberTrend_ = statusIcon(climate, trendUpImage, 90);
-        lv_obj_set_style_img_recolor_opa(ui.chamberTrend_, LV_OPA_COVER, 0);
+        lv_obj_set_style_img_opa(ui.chamberTrend_, LV_OPA_COVER, 0);
         lv_obj_add_flag(ui.chamberTrend_, LV_OBJ_FLAG_HIDDEN);
         statusIcons(climate);
         const bool active = cycle.cycleExists();
