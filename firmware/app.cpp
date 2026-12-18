@@ -318,6 +318,7 @@ public:
 
         updateSound(board::milliseconds());
         ui_.update(cycle_, sensors_.values());
+        ui_.updateStatus(outputStatus(now));
         if (cycle_.settings.uartEnabled) {
             const auto& reading = sensors_.values();
             uart::update(now, {reading.chamberHundredths, reading.thermistorHundredths, inputs.humidityTenths,
@@ -353,6 +354,39 @@ private:
 
     Page startupPage() const {
         return cycle_.phase() == Phase::recovery ? Page::recovery : Page::home;
+    }
+
+    // What the outputs are doing, for the status icons on Home.
+    OutputStatus outputStatus(std::uint32_t now) {
+        const auto telemetry = hardware::telemetry();
+        OutputStatus status;
+        status.fan = telemetry.fanDuty != 0;
+        // Fan speed over 500 ms windows; the tachometer gives two pulses a turn.
+        if (!status.fan) {
+            statusRpm_ = -1;
+            statusRpmAt_ = 0;
+        } else if (!statusRpmAt_) {
+            statusRpmAt_ = now;
+            statusRpmCaptures_ = telemetry.fanCaptures;
+        } else if (now - statusRpmAt_ >= 500) {
+            const auto interval = now - statusRpmAt_;
+            const auto pulses = telemetry.fanCaptures - statusRpmCaptures_;
+            statusRpm_ = static_cast<int>((pulses * 30000u + interval / 2) / interval);
+            statusRpmAt_ = now;
+            statusRpmCaptures_ = telemetry.fanCaptures;
+        }
+        status.fanRpm = statusRpm_;
+        // The heater runs in pulses. Keep its icon lit while it heated within the last few
+        // seconds; the on-time counter also catches pulses between two loop passes.
+        if (telemetry.heaterOn || telemetry.heaterOnTicks != heaterTicksSeen_) {
+            heaterSeenAt_ = now;
+            heaterSeen_ = true;
+        }
+        heaterTicksSeen_ = telemetry.heaterOnTicks;
+        status.heater = heaterSeen_ && now - heaterSeenAt_ < heaterIconHoldMs;
+        status.ventOpen[0] = !telemetry.vents.exhaustClosed;
+        status.ventOpen[1] = !telemetry.vents.inletClosed;
+        return status;
     }
 
     static bool faultPage(Page page) {
@@ -1041,6 +1075,13 @@ private:
     Melody melody_{};
     unsigned noteIndex_ = 0;
     std::uint32_t bootAt_ = 0;
+    static constexpr std::uint32_t heaterIconHoldMs = 10000;
+    std::uint32_t heaterTicksSeen_ = 0;
+    std::uint32_t heaterSeenAt_ = 0;
+    bool heaterSeen_ = false;
+    std::uint32_t statusRpmAt_ = 0;
+    std::uint32_t statusRpmCaptures_ = 0;
+    int statusRpm_ = -1;
     std::uint32_t powerOnAt_ = 0;
     std::uint32_t noteAt_ = 0;
     std::uint32_t saveAt_ = 0;

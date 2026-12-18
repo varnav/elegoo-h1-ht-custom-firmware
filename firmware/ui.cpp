@@ -2,6 +2,8 @@
 
 #include <cstring>
 
+#include "icons/status_icons.hpp"
+
 
 namespace h1::cold {
 namespace {
@@ -18,6 +20,24 @@ constexpr unsigned amber = 0xffce83;
 constexpr char repositoryUrl[] = "https://github.com/lukashilverda/elegoo-h1-ht-custom-firmware";
 
 struct Rect { int x, y, width, height; };
+
+// Output status icons on Home: 4-bit alpha masks, recoloured for each state.
+constexpr lv_img_dsc_t statusImage(const icons::Icon& icon) {
+    lv_img_dsc_t image{};
+    image.header.cf = LV_IMG_CF_ALPHA_4BIT;
+    image.header.w = icon.width & 0x7ffu;
+    image.header.h = icon.height & 0x7ffu;
+    image.data_size = icon.size;
+    image.data = icon.data;
+    return image;
+}
+constexpr lv_img_dsc_t fanImage = statusImage(icons::fan);
+constexpr lv_img_dsc_t heaterImage = statusImage(icons::heater);
+constexpr lv_img_dsc_t ventImages[2][2]{
+    {statusImage(icons::ventRearClosed), statusImage(icons::ventRearOpen)},
+    {statusImage(icons::ventBottomClosed), statusImage(icons::ventBottomOpen)},
+};
+constexpr unsigned heaterColor = 0xffba79; // The thermometer badge's glyph.
 
 struct Destination { const char* icon; Action action; };
 constexpr Destination tabs[]{
@@ -223,6 +243,24 @@ struct ScreenBuilder {
         return text(box, "--", 57, 37, &lv_font_montserrat_16);
     }
 
+    lv_obj_t* statusIcon(lv_obj_t* parent, const lv_img_dsc_t& image, int x) {
+        auto* icon = lv_img_create(parent);
+        lv_img_set_src(icon, &image);
+        // Centre every icon on one row, whatever its height.
+        lv_obj_set_pos(icon, static_cast<lv_coord_t>(x), static_cast<lv_coord_t>(16 - image.header.h / 2));
+        return icon;
+    }
+
+    // Fan with its speed, heater, then the rear and bottom vents, tiny, in the top-right corner.
+    void statusIcons(lv_obj_t* climate) {
+        ui.statusFan_ = statusIcon(climate, fanImage, 232);
+        ui.statusRpm_ = text(climate, "", 252, 8, &lv_font_montserrat_14, accent);
+        ui.statusHeater_ = statusIcon(climate, heaterImage, 306);
+        for (unsigned i = 0; i < 2; ++i) {
+            ui.statusVent_[i] = statusIcon(climate, ventImages[i][0], static_cast<int>(324 + 20 * i));
+        }
+    }
+
     void home() {
         ui.homeHasCycle_ = cycle.cycleExists();
         ui.homeNonStop_ = cycle.nonStop();
@@ -237,6 +275,7 @@ struct ScreenBuilder {
         text(climate, "Humidity", 251, 34, &lv_font_montserrat_14, muted);
         ui.chamber_ = text(climate, "--", 62, 54, &lv_font_montserrat_24);
         ui.humidity_ = text(climate, "--", 251, 54, &lv_font_montserrat_24);
+        statusIcons(climate);
         const bool active = cycle.cycleExists();
         const auto edit = active || cycle.nonStop() ? Action::none : Action::editCustom;
         char value[24];
@@ -872,6 +911,8 @@ void Ui::show(Page page, const Cycle& cycle, const UiContext& context) {
     }
     if (destination != Action::none) selectTab(destination);
     chamber_ = humidity_ = thermistor_ = time_ = progress_ = nullptr;
+    statusFan_ = statusRpm_ = statusHeater_ = statusVent_[0] = statusVent_[1] = nullptr;
+    statusShown_ = false;
     temperatureSlider_ = fanValue_ = rotationValue_ = lid_ = manualFan_ = homeAction_ = nullptr;
     filamentReminder_ = nullptr;
     humidityHoldSlider_ = humidityHoldLabel_ = nullptr;
@@ -1134,6 +1175,28 @@ void Ui::updateChart(const History& history, bool fahrenheit) {
     lv_snprintf(span, sizeof span, "Elapsed  00:00  to  %s", time);
     replace(chartSpan_, span);
     lv_chart_refresh(chart_);
+}
+
+void Ui::updateStatus(const OutputStatus& status) {
+    if (!statusFan_ || (statusShown_ && status == status_)) return;
+    status_ = status;
+    statusShown_ = true;
+    // Off icons stay faintly visible so the row keeps its shape.
+    const auto light = [](lv_obj_t* icon, bool on, unsigned color) {
+        lv_obj_set_style_img_recolor(icon, lv_color_hex(on ? color : muted), 0);
+        lv_obj_set_style_img_recolor_opa(icon, LV_OPA_COVER, 0);
+        lv_obj_set_style_img_opa(icon, on ? LV_OPA_COVER : LV_OPA_40, 0);
+    };
+    light(statusFan_, status.fan, accent);
+    char rpm[8] = "";
+    if (status.fan && status.fanRpm >= 0) lv_snprintf(rpm, sizeof rpm, "%d", status.fanRpm);
+    lv_label_set_text(statusRpm_, rpm);
+    light(statusHeater_, status.heater, heaterColor);
+    for (unsigned i = 0; i < 2; ++i) {
+        const bool open = status.ventOpen[i];
+        lv_img_set_src(statusVent_[i], &ventImages[i][open ? 1 : 0]);
+        light(statusVent_[i], open, accent);
+    }
 }
 
 void Ui::update(const Cycle& cycle, const Readings& values) {

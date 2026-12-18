@@ -131,6 +131,46 @@ int main(int argc, char* argv[]) {
         assert(lv_obj_get_child_cnt(tab) == 1);
         assert(lv_obj_get_style_text_font(lv_obj_get_child(tab, 0), 0) == &lv_font_montserrat_24);
     }
+    {
+        // Output status icons: fan, heater, rear vent, bottom vent, in one row in the climate
+        // card's top-right corner above the captions, faint when idle.
+        auto* climate = lv_obj_get_parent(findLabel(lv_scr_act(), "Humidity"));
+        lv_obj_t* icons[4]{};
+        for (unsigned i = 0, found = 0; i < lv_obj_get_child_cnt(climate); ++i) {
+            auto* child = lv_obj_get_child(climate, static_cast<int>(i));
+            if (lv_obj_check_type(child, &lv_img_class)) icons[found++] = child;
+        }
+        auto* fan = icons[0];
+        auto* heater = icons[1];
+        auto* rear = icons[2];
+        auto* bottom = icons[3];
+        assert(bottom);
+        ui.updateStatus({});
+        tick();
+        const auto& card = climate->coords;
+        const auto* caption = findLabel(lv_scr_act(), "Humidity");
+        for (unsigned i = 0; i < 4; ++i) {
+            assert(lv_obj_get_style_img_opa(icons[i], 0) == LV_OPA_40);
+            assert(icons[i]->coords.x2 < card.x2 - 8 && icons[i]->coords.y2 < caption->coords.y1);
+            if (i) assert(icons[i - 1]->coords.x2 < icons[i]->coords.x1);
+        }
+        const void* const closedRear = lv_img_get_src(rear);
+        OutputStatus running;
+        running.fan = running.heater = true;
+        running.fanRpm = 2350;
+        running.ventOpen[0] = true;
+        ui.updateStatus(running);
+        tick();
+        assert(lv_obj_get_style_img_opa(fan, 0) == LV_OPA_COVER && lv_obj_get_style_img_opa(heater, 0) == LV_OPA_COVER);
+        assert(lv_obj_get_style_img_opa(rear, 0) == LV_OPA_COVER && lv_obj_get_style_img_opa(bottom, 0) == LV_OPA_40);
+        assert(lv_img_get_src(rear) != closedRear);
+        auto* rpm = findLabel(lv_scr_act(), "2350");
+        assert(rpm && rpm->coords.x1 > fan->coords.x2 && rpm->coords.x2 < heater->coords.x1);
+        saveFrame(output, "home-status");
+        ui.updateStatus({});
+        tick();
+        assert(!hasLabel(lv_scr_act(), "2350") && lv_img_get_src(rear) == closedRear);
+    }
     saveFrame(output, "home");
     pixelsFlushed = flushWindows = 0;
     ui.update(cycle, sample);
@@ -708,6 +748,12 @@ int main(int argc, char* argv[]) {
     Ui dryingPreview;
     dryingPreview.show(Page::home, example);
     dryingPreview.update(example, {6450, 260, 6500, true, true, lv_tick_get()});
+    {
+        OutputStatus status;
+        status.fan = status.heater = status.ventOpen[0] = status.ventOpen[1] = true;
+        status.fanRpm = 2350;
+        dryingPreview.updateStatus(status);
+    }
     assert(hasLabel(lv_scr_act(), "65 °C") && hasLabel(lv_scr_act(), "26 %RH"));
     saveFrame(output, "home-drying");
 
