@@ -44,10 +44,11 @@ struct Readings {
 // What the outputs are doing now, for the home screen's status icons.
 struct OutputStatus {
     bool fan = false;
+    int fanRpm = -1; // Measured from the tachometer; -1 until the first window completes.
     bool heater = false;
     bool ventOpen[2]{}; // Back (exhaust), bottom (inlet).
     bool operator==(const OutputStatus& other) const {
-        return fan == other.fan && heater == other.heater && ventOpen[0] == other.ventOpen[0] &&
+        return fan == other.fan && fanRpm == other.fanRpm && heater == other.heater && ventOpen[0] == other.ventOpen[0] &&
                ventOpen[1] == other.ventOpen[1];
     }
 };
@@ -117,9 +118,9 @@ private:
     lv_obj_t* chamber_ = nullptr;
     lv_obj_t* homeChamber_ = nullptr; // Chamber air under the heater reading on Home.
     lv_obj_t* statusFan_ = nullptr;
+    lv_obj_t* statusRpm_ = nullptr;
     lv_obj_t* statusHeater_ = nullptr;
-    lv_obj_t* statusVent_[2]{};  // Slats shown while the vent is open.
-    lv_obj_t* statusVentShut_[2]{}; // Solid block shown while it is closed.
+    lv_obj_t* statusVent_[2]{}; // Rear (back) and bottom vent images.
     OutputStatus status_;
     bool statusShown_ = false;
     lv_obj_t* humidity_ = nullptr;

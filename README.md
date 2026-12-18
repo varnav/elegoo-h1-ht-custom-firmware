@@ -89,7 +89,7 @@ Manual control, including reverse rotation, has been checked on a physical dryer
 
 ### Theme
 
-The home screen shows the heater temperature in large type with the chamber air temperature beneath it. Tiny icons in the top-right corner of that card show the outputs: the fan (wind), the heater (flame), then the back vent (vertical slats) and the bottom vent (horizontal slats). A coloured icon means running or open; a faint one, off or closed, and a closed vent shows as a solid block. The vent icons follow the closed-position switches.
+The home screen shows the heater temperature in large type with the chamber air temperature small beneath it, and the humidity with its goal on the right; the thermometer and drop badges replace the captions. Tiny icons in the top-right corner of that card show the outputs: the fan (wind) with its measured speed in RPM while it runs, the heater (flame), then the rear and bottom vents as tiny outlines of the dryer. An open vent shows a gap in its wall with an arrow for the airflow, out of the rear and in through the bottom; a closed one shows a solid wall. A coloured icon means running or open; a faint one, off or closed. The heater icon stays lit for 10 seconds after each heating pulse, so it does not blink while the temperature is held. The vent icons follow the closed-position switches; `firmware/icons/generate.py` draws them.
 
 **Settings → Display → Theme** switches between the default blue look and **Amber**, a warm sodium street-lamp yellow on dark brown. The change applies at once and is saved with the other settings. Older firmware ignores the setting and shows the default look.
 

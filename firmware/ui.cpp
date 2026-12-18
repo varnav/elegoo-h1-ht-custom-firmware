@@ -1,5 +1,6 @@
 #include "ui.hpp"
 #include "translations.hpp"
+#include "icons/vent_icons.hpp"
 #include "version.hpp"
 
 #include <cstring>
@@ -23,6 +24,17 @@ constexpr Palette palettes[]{
      0x5c2a0e, 0xff8a4a, 0x3e2d0c, 0xffd98a, {0xffb22e, 0xff6a3d, 0xfff0c8}},
 };
 static_assert(sizeof palettes / sizeof *palettes == themeCount);
+
+// The vent status icons: 4-bit alpha masks that take the icon colour as recolour.
+constexpr lv_img_dsc_t ventImage(const std::uint8_t* data, std::uint32_t size) {
+    return {{LV_IMG_CF_ALPHA_4BIT, 0, 0, icons::ventIconSize, icons::ventIconSize}, size, data};
+}
+constexpr lv_img_dsc_t ventRearClosed = ventImage(icons::ventRearClosed, sizeof icons::ventRearClosed);
+constexpr lv_img_dsc_t ventRearOpen = ventImage(icons::ventRearOpen, sizeof icons::ventRearOpen);
+constexpr lv_img_dsc_t ventBottomClosed = ventImage(icons::ventBottomClosed, sizeof icons::ventBottomClosed);
+constexpr lv_img_dsc_t ventBottomOpen = ventImage(icons::ventBottomOpen, sizeof icons::ventBottomOpen);
+// [vent][open]: rear (exhaust), then bottom (inlet).
+const void* const ventImages[2][2]{{&ventRearClosed, &ventRearOpen}, {&ventBottomClosed, &ventBottomOpen}};
 
 // The current colours. Ui::setTheme() changes them; the next full screen rebuild uses them.
 const Palette* palette = &palettes[0];
@@ -258,29 +270,18 @@ struct ScreenBuilder {
         }
     }
 
-    // A tiny vent: open shows three slats, closed one solid block. Vertical slats are the back
-    // vent, horizontal ones the bottom vent.
-    void ventIcon(lv_obj_t* parent, int x, int y, bool vertical, unsigned index) {
-        auto* open = panel(parent, {x, y, 14, 14}, card);
-        for (int i = 0; i < 3; ++i) {
-            const int offset = i * 5 + 1;
-            panel(open, vertical ? Rect{offset, 0, 2, 14} : Rect{0, offset, 14, 2}, accent, 1);
-        }
-        auto* shut = panel(parent, {x, y, 14, 14}, muted, 2);
-        for (int i = 1; i < 3; ++i) {
-            const int offset = i * 5 - 1;
-            panel(shut, vertical ? Rect{offset, 0, 1, 14} : Rect{0, offset, 14, 1}, card);
-        }
-        ui.statusVent_[index] = open;
-        ui.statusVentShut_[index] = shut;
-    }
-
-    // Fan, heater, back vent and bottom vent, tiny, in the climate card's top-right corner.
+    // Fan, heater, then the rear and bottom vents as tiny dryer outlines, in the climate card's
+    // top-right corner.
     void statusIcons(lv_obj_t* climate) {
-        ui.statusFan_ = text(climate, "\xEF\x9C\xAE", 282, 8, &h1_font_14, muted);     // FontAwesome WIND.
-        ui.statusHeater_ = text(climate, "\xEF\x81\xAD", 306, 8, &h1_font_14, muted);  // FontAwesome FIRE.
-        ventIcon(climate, 326, 10, true, 0);
-        ventIcon(climate, 346, 10, false, 1);
+        ui.statusFan_ = text(climate, "\xEF\x9C\xAE", 232, 8, &h1_font_14, muted);     // FontAwesome WIND.
+        ui.statusRpm_ = text(climate, "", 252, 8, &h1_font_14, accent);  // Fan speed in RPM, while it runs.
+        ui.statusHeater_ = text(climate, "\xEF\x81\xAD", 304, 8, &h1_font_14, muted);  // FontAwesome FIRE.
+        for (unsigned i = 0; i < 2; ++i) {
+            auto* icon = lv_img_create(climate);
+            lv_obj_set_pos(icon, static_cast<lv_coord_t>(324 + 20 * i), 10);
+            lv_img_set_src(icon, ventImages[i][0]);
+            ui.statusVent_[i] = icon;
+        }
     }
 
     lv_obj_t* homeTile(int x, int y, Icon icon, const char* name, Action action) {
@@ -301,21 +302,18 @@ struct ScreenBuilder {
         bind(climate, Action::chamber);
         badge(climate, 12, 41, Icon::thermometer, palette->hotBase, palette->hotGlyph);
         badge(climate, 201, 41, Icon::drop, palette->wetBase, palette->wetGlyph);
-        text(climate, "Heater", 62, 34, &h1_font_14, muted);
-        text(climate, "Humidity", 251, 34, &h1_font_14, muted);
-        ui.chamber_ = text(climate, "--", 62, 54, &h1_font_24);
-        // Chamber air from the humidity sensor, level with the humidity goal on the right.
-        // "Chamber" in Montserrat 14 ends near x = 128; leave an 8 px gap.
-        text(climate, "Chamber", 62, 93, &h1_font_14, muted);
-        ui.homeChamber_ = text(climate, "--", 136, 93, &h1_font_14);
-        ui.humidity_ = text(climate, "--", 251, 54, &h1_font_24);
+        // No captions: the badges say which reading is which. The heater reading is large, the
+        // chamber air from the humidity sensor small beneath it, level with the humidity goal.
+        ui.chamber_ = text(climate, "--", 62, 38, &h1_font_24);
+        ui.homeChamber_ = text(climate, "--", 62, 70, &h1_font_14, muted);
+        ui.humidity_ = text(climate, "--", 251, 38, &h1_font_24);
         statusIcons(climate);
         const bool active = cycle.cycleExists();
         const auto edit = active || cycle.nonStop() ? Action::none : Action::editCustom;
         char value[24];
         if (!cycle.nonStop() && cycle.settings.humidityTarget()) {
             lv_snprintf(value, sizeof value, tr("Goal %u%% RH"), cycle.settings.humidityTarget());
-            text(climate, value, 251, 93, &h1_font_14, muted);
+            text(climate, value, 251, 70, &h1_font_14, muted);
         }
         targetTemperature(value, cycle.settings.targetCelsius(), cycle.settings.fahrenheit);
         replace(homeTile(10, 145, Icon::thermometer, "Set temp",
@@ -1083,7 +1081,7 @@ void Ui::show(Page page, const Cycle& cycle, const UiContext& context) {
     }
     if (destination != Action::none) selectTab(destination);
     chamber_ = homeChamber_ = humidity_ = thermistor_ = time_ = progress_ = nullptr;
-    statusFan_ = statusHeater_ = statusVent_[0] = statusVent_[1] = statusVentShut_[0] = statusVentShut_[1] = nullptr;
+    statusFan_ = statusRpm_ = statusHeater_ = statusVent_[0] = statusVent_[1] = nullptr;
     statusShown_ = false;
     temperatureSlider_ = fanValue_ = rotationValue_ = lid_ = manualFan_ = homeAction_ = nullptr;
     filamentReminder_ = nullptr;
@@ -1340,18 +1338,16 @@ void Ui::updateStatus(const OutputStatus& status) {
         lv_obj_set_style_text_opa(icon, on ? LV_OPA_COVER : LV_OPA_40, 0);
     };
     light(statusFan_, status.fan, accent);
+    char rpm[8] = "";
+    if (status.fan && status.fanRpm >= 0) lv_snprintf(rpm, sizeof rpm, "%d", status.fanRpm);
+    lv_label_set_text(statusRpm_, rpm);
     light(statusHeater_, status.heater, palette->hotGlyph);
     for (unsigned i = 0; i < 2; ++i) {
         const bool open = status.ventOpen[i];
-        if (open) {
-            lv_obj_clear_flag(statusVent_[i], LV_OBJ_FLAG_HIDDEN);
-            lv_obj_add_flag(statusVentShut_[i], LV_OBJ_FLAG_HIDDEN);
-        } else {
-            lv_obj_add_flag(statusVent_[i], LV_OBJ_FLAG_HIDDEN);
-            lv_obj_clear_flag(statusVentShut_[i], LV_OBJ_FLAG_HIDDEN);
-        }
-        // A solid block reads heavier than a dim glyph, so it is fainter.
-        lv_obj_set_style_bg_opa(statusVentShut_[i], LV_OPA_30, 0);
+        lv_img_set_src(statusVent_[i], ventImages[i][open ? 1 : 0]);
+        lv_obj_set_style_img_recolor(statusVent_[i], lv_color_hex(open ? accent : muted), 0);
+        lv_obj_set_style_img_recolor_opa(statusVent_[i], LV_OPA_COVER, 0);
+        lv_obj_set_style_img_opa(statusVent_[i], open ? LV_OPA_COVER : LV_OPA_40, 0);
     }
 }
 
