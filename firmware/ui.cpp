@@ -33,6 +33,7 @@ constexpr lv_img_dsc_t statusImage(const icons::Icon& icon) {
 }
 constexpr lv_img_dsc_t fanImage = statusImage(icons::fan);
 constexpr lv_img_dsc_t heaterImage = statusImage(icons::heater);
+constexpr lv_img_dsc_t chamberImage = statusImage(icons::chamber);
 constexpr lv_img_dsc_t ventImages[2][2]{
     {statusImage(icons::ventRearClosed), statusImage(icons::ventRearOpen)},
     {statusImage(icons::ventBottomClosed), statusImage(icons::ventBottomOpen)},
@@ -247,19 +248,19 @@ struct ScreenBuilder {
         auto* icon = lv_img_create(parent);
         lv_img_set_src(icon, &image);
         // Centre every icon on one row, whatever its height.
-        lv_obj_set_pos(icon, static_cast<lv_coord_t>(x), static_cast<lv_coord_t>(16 - image.header.h / 2));
+        lv_obj_set_pos(icon, static_cast<lv_coord_t>(x), static_cast<lv_coord_t>(18 - image.header.h / 2));
         return icon;
     }
 
     // Fan speed and fan, heater, then the rear and bottom vents, tiny, in the top-right corner.
     // The speed is right-aligned against the fan icon, so the row stays compact while it is off.
     void statusIcons(lv_obj_t* climate) {
-        ui.statusRpm_ = text(climate, "", 234, 8, &lv_font_montserrat_14, accent, 44);
+        ui.statusRpm_ = text(climate, "", 208, 9, &lv_font_montserrat_16, accent, 54);
         lv_obj_set_style_text_align(ui.statusRpm_, LV_TEXT_ALIGN_RIGHT, 0);
-        ui.statusFan_ = statusIcon(climate, fanImage, 284);
-        ui.statusHeater_ = statusIcon(climate, heaterImage, 306);
+        ui.statusFan_ = statusIcon(climate, fanImage, 268);
+        ui.statusHeater_ = statusIcon(climate, heaterImage, 294);
         for (unsigned i = 0; i < 2; ++i) {
-            ui.statusVent_[i] = statusIcon(climate, ventImages[i][0], static_cast<int>(324 + 20 * i));
+            ui.statusVent_[i] = statusIcon(climate, ventImages[i][0], static_cast<int>(316 + 24 * i));
         }
     }
 
@@ -271,21 +272,26 @@ struct ScreenBuilder {
         ui.homeTarget_ = cycle.settings.targetCelsius();
         auto* climate = panel(root, {10, 10, 374, 124}, card, 16);
         bind(climate, Action::chamber);
-        badge(climate, 12, 41, Icon::thermometer, 0x67422f, 0xffba79);
-        badge(climate, 201, 41, Icon::drop, 0x28546b, 0x9ce9ff);
-        text(climate, "Heater", 62, 34, &lv_font_montserrat_14, muted);
-        text(climate, "Humidity", 251, 34, &lv_font_montserrat_14, muted);
-        ui.chamber_ = text(climate, "--", 62, 54, &lv_font_montserrat_24);
-        ui.humidity_ = text(climate, "--", 251, 54, &lv_font_montserrat_24);
+        // The readings sit 10 px lower than before, under the status row.
+        badge(climate, 12, 51, Icon::thermometer, 0x67422f, 0xffba79);
+        badge(climate, 201, 51, Icon::drop, 0x28546b, 0x9ce9ff);
+        text(climate, "Heater", 62, 44, &lv_font_montserrat_14, muted);
+        text(climate, "Humidity", 251, 44, &lv_font_montserrat_14, muted);
+        ui.chamber_ = text(climate, "--", 62, 64, &lv_font_montserrat_24);
+        ui.humidity_ = text(climate, "--", 251, 64, &lv_font_montserrat_24);
         // Chamber air from the humidity sensor, small, level with the status icons.
-        ui.homeChamber_ = text(climate, "--", 16, 8, &lv_font_montserrat_14, muted);
+        // Chamber air from the humidity sensor, beside a tiny dryer outline, level with the status row.
+        auto* box = statusIcon(climate, chamberImage, 16);
+        lv_obj_set_style_img_recolor(box, lv_color_hex(muted), 0);
+        lv_obj_set_style_img_recolor_opa(box, LV_OPA_COVER, 0);
+        ui.homeChamber_ = text(climate, "--", 40, 9, &lv_font_montserrat_16, muted);
         statusIcons(climate);
         const bool active = cycle.cycleExists();
         const auto edit = active || cycle.nonStop() ? Action::none : Action::editCustom;
         char value[24];
         if (!cycle.nonStop() && cycle.settings.humidityTarget()) {
             lv_snprintf(value, sizeof value, "Goal %u%% RH", cycle.settings.humidityTarget());
-            text(climate, value, 251, 93, &lv_font_montserrat_14, muted);
+            text(climate, value, 251, 101, &lv_font_montserrat_14, muted);
         }
         targetTemperature(value, cycle.settings.targetCelsius(), cycle.settings.fahrenheit);
         replace(homeTile(10, 145, Icon::thermometer, "Set temp",

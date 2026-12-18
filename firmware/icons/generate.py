@@ -17,8 +17,9 @@ import tempfile
 LVGL_DIR = os.environ.get("LVGL_DIR", "../../lvgl")
 FONT_AWESOME = os.path.join(LVGL_DIR, "scripts/built_in_font/FontAwesome5-Solid+Brands+Regular.woff")
 GLYPHS = {"fan": 0xF72E, "heater": 0xF06D}  # WIND, FIRE.
-GLYPH_SIZE = 14
-VENT_SIZE = 14
+GLYPH_SIZE = 18
+VENT_SIZE = 18  # The outlines are drawn on a 14 x 14 grid and scaled to this.
+GRID = 14
 SUPERSAMPLE = 4
 
 
@@ -74,12 +75,20 @@ def minus(a, b):
     return lambda x, y: a(x, y) and not b(x, y)
 
 
-# Drawn on the 14 x 14 output grid so the walls fall on whole pixels.
+# Drawn on a 14 x 14 grid.
 ring = minus(poly((0, 0), (14, 0), (14, 14), (0, 14)), poly((1.6, 1.6), (12.4, 1.6), (12.4, 12.4), (1.6, 12.4)))
 rear_gap = poly((11, 4.5), (14, 4.5), (14, 9.5), (11, 9.5))
 bottom_gap = poly((4.5, 11), (9.5, 11), (9.5, 14), (4.5, 14))
 
+# An isometric box: the hexagon outline and the three edges that meet at the near corner.
+_top, _right_up, _right_down, _bottom = (7, 0.9), (13, 4.1), (13, 10.1), (7, 13.3)
+_left_down, _left_up, _near = (1, 10.1), (1, 4.1), (7, 7.3)
+_outline = [_top, _right_up, _right_down, _bottom, _left_down, _left_up]
+cube = union(*(line(*a, *b, 1.5) for a, b in zip(_outline, _outline[1:] + _outline[:1])),
+             line(*_left_up, *_near, 1.5), line(*_right_up, *_near, 1.5), line(*_near, *_bottom, 1.5))
+
 VENTS = {
+    "chamber": cube,  # A 3D box for the chamber, beside its air temperature.
     "ventRearClosed": union(ring, poly((11, 4.5), (14, 4.5), (14, 9.5), (11, 9.5))),
     "ventRearOpen": union(minus(ring, rear_gap), line(4, 7, 10.5, 7, 2.0), poly((9, 3.6), (13.8, 7), (9, 10.4))),
     "ventBottomClosed": union(ring, poly((4.5, 11), (9.5, 11), (9.5, 14), (4.5, 14))),
@@ -92,7 +101,8 @@ def draw(shape):
     for y in range(VENT_SIZE):
         row = []
         for x in range(VENT_SIZE):
-            hits = sum(shape(x + (i + 0.5) / SUPERSAMPLE, y + (j + 0.5) / SUPERSAMPLE)
+            scale = GRID / VENT_SIZE
+            hits = sum(shape((x + (i + 0.5) / SUPERSAMPLE) * scale, (y + (j + 0.5) / SUPERSAMPLE) * scale)
                        for i in range(SUPERSAMPLE) for j in range(SUPERSAMPLE))
             row.append(round(15 * hits / SUPERSAMPLE ** 2))
         rows.append(row)

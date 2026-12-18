@@ -130,7 +130,7 @@ int main(int argc, char* argv[]) {
         tick();
         auto* chamber = findLabel(lv_scr_act(), "23 °C");
         const auto* caption = findLabel(lv_scr_act(), "Heater");
-        assert(chamber && lv_obj_get_style_text_font(chamber, 0) == &lv_font_montserrat_14);
+        assert(chamber && lv_obj_get_style_text_font(chamber, 0) == &lv_font_montserrat_16);
         assert(chamber->coords.y2 < caption->coords.y1 && chamber->coords.x1 < caption->coords.x1);
     }
     auto* nav = lv_obj_get_child(lv_scr_act(), 0);
@@ -143,11 +143,15 @@ int main(int argc, char* argv[]) {
         // Output status icons: fan, heater, rear vent, bottom vent, in one row in the climate
         // card's top-right corner above the captions, faint when idle.
         auto* climate = lv_obj_get_parent(findLabel(lv_scr_act(), "Humidity"));
-        lv_obj_t* icons[4]{};
+        // The images, in order: the chamber's dryer outline, then the four status icons.
+        lv_obj_t* images[5]{};
         for (unsigned i = 0, found = 0; i < lv_obj_get_child_cnt(climate); ++i) {
             auto* child = lv_obj_get_child(climate, static_cast<int>(i));
-            if (lv_obj_check_type(child, &lv_img_class)) icons[found++] = child;
+            if (lv_obj_check_type(child, &lv_img_class)) images[found++] = child;
         }
+        auto* box = images[0];
+        lv_obj_t* const* icons = images + 1;
+        assert(box && box->coords.x2 < findLabel(lv_scr_act(), "23 °C")->coords.x1);
         auto* fan = icons[0];
         auto* heater = icons[1];
         auto* rear = icons[2];
