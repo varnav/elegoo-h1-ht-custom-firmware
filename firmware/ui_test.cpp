@@ -439,6 +439,8 @@ int main(int argc, char* argv[]) {
     ui.show(Page::presets, cycle);
     tick();
     assert(hasLabel(lv_scr_act(), "PLA") && !hasLabel(lv_scr_act(), "Save current as preset"));
+    // Each built-in preset shows its own drying time.
+    assert(hasLabel(lv_scr_act(), "6 h") && hasLabel(lv_scr_act(), "9 h") && hasLabel(lv_scr_act(), "5 h"));
     auto* builtInList = lv_obj_get_child(lv_scr_act(), -1);
     auto* firstCard = lv_obj_get_child(builtInList, 0);
     auto* secondCard = lv_obj_get_child(builtInList, 1);

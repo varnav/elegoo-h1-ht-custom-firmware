@@ -153,8 +153,10 @@ void readTotal(SavedCycle& cycle, std::uint32_t stored) {
 bool validTimes(const SavedCycle& cycle) {
     if (!cycle.seconds) return !cycle.totalSeconds && !cycle.effectiveSeconds;
     const auto base = cycle.settings.durationSeconds();
+    // Preset durations changed after earlier firmware saved its 8 h cycles; accept those.
+    const auto shortest = cycle.settings.custom() || cycle.settings.named() ? base : shortestPresetSeconds;
     return cycle.seconds <= cycle.totalSeconds && cycle.effectiveSeconds <= cycle.totalSeconds - cycle.seconds &&
-           cycle.totalSeconds >= base &&
+           cycle.totalSeconds >= shortest &&
            cycle.totalSeconds <= maxTimedSeconds &&
            (!cycle.settings.humidityTarget() || cycle.totalSeconds == base);
 }

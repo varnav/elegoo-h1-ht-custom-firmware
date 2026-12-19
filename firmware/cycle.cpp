@@ -37,7 +37,7 @@ unsigned Settings::targetCelsius() const {
 
 unsigned Settings::durationSeconds() const {
     if (named()) return filament().minutes * 60;
-    return custom() ? customMinutes * 60 : presetSeconds;
+    return custom() ? customMinutes * 60 : presetSeconds(profile);
 }
 
 unsigned Settings::humidityTarget() const {

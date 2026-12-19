@@ -574,6 +574,10 @@ struct ScreenBuilder {
             if (humidity) {
                 lv_snprintf(value, sizeof value, "%u%% RH", humidity);
                 text(item, value, 97, 38, &lv_font_montserrat_14, muted);
+            } else if (profile < presetCount) {
+                // Built-in presets differ in drying time; show it where profiles show their goal.
+                lv_snprintf(value, sizeof value, "%u h", presets[profile].hours);
+                text(item, value, 97, 38, &lv_font_montserrat_14, muted);
             }
             if (selected) text(item, LV_SYMBOL_OK, 192, 8, &lv_font_montserrat_16, accent);
             if (edit != Action::none) {

@@ -10,21 +10,35 @@ namespace h1::cold {
 struct Preset {
     const char* name;
     int celsius;
+    unsigned hours;
 };
 
+// Temperatures are the H1 HT's own presets, except ASA: 70 °C from ELEGOO's FDM filament drying guide
+// (70 ± 5 °C), where the H1 HT preset uses 80 °C. ELEGOO's H1 HT FAQ gives every preset 8 h, but its
+// FDM filament drying guide (wiki.elegoo.com) gives per-material times; ranges use the middle:
+// PLA 6 h; PETG 8-10 h; TPU 6-10 h; ABS 4-6 h; ASA 4-8 h; PC 6-12 h. ELEGOO's PAHT-CF filament
+// page says 8 h. PET, PP, PA and PVA have no ELEGOO filament figure and keep the 8 h preset.
 inline constexpr Preset presets[]{
-    {"PLA", 55}, {"PETG", 65}, {"TPU", 70}, {"ABS", 70}, {"ASA", 80}, {"PET", 80},
-    {"PP", 80}, {"PC", 80}, {"PA", 80}, {"PAHT-CF", 80}, {"PVA (80°C)", 80}, {"PVA (45°C)", 45},
+    {"PLA", 55, 6}, {"PETG", 65, 9}, {"TPU", 70, 8}, {"ABS", 70, 5}, {"ASA", 70, 6}, {"PET", 80, 8},
+    {"PP", 80, 8}, {"PC", 80, 9}, {"PA", 80, 8}, {"PAHT-CF", 80, 8}, {"PVA (80°C)", 80, 8}, {"PVA (45°C)", 45, 8},
 };
 inline constexpr unsigned presetCount = sizeof presets / sizeof presets[0];
-inline constexpr unsigned presetSeconds = 8 * 60 * 60;
+inline constexpr unsigned presetSeconds(unsigned profile) { return presets[profile].hours * 60 * 60; }
+// The shortest preset: earlier firmware ran every preset for 8 h, so a cycle it saved may be
+// shorter than the preset's duration now.
+constexpr unsigned shortestPreset() {
+    unsigned shortest = presetSeconds(0);
+    for (unsigned i = 1; i < presetCount; ++i) if (presetSeconds(i) < shortest) shortest = presetSeconds(i);
+    return shortest;
+}
+inline constexpr unsigned shortestPresetSeconds = shortestPreset();
 inline constexpr unsigned customProfile = presetCount;
 inline constexpr unsigned customTemperatureMin = 45;
 inline constexpr unsigned customTemperatureStep = 5;
 inline constexpr unsigned customTemperatureDefault = 55;
 inline constexpr unsigned customTimeStepMinutes = 30;
 inline constexpr unsigned customTimeMaxMinutes = 96 * 60;
-inline constexpr unsigned customTimeDefaultMinutes = presetSeconds / 60;
+inline constexpr unsigned customTimeDefaultMinutes = 8 * 60;
 
 inline constexpr unsigned regularTemperatureLimit = 85;
 inline constexpr unsigned savedProfileCount = 8;
