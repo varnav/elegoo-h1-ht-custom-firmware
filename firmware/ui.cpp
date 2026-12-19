@@ -3,11 +3,6 @@
 
 #include <cstring>
 
-#include "icons/status_icons.hpp"
-
-// Digits, space, minus, degree sign, C and F at 20 px, from fonts/generate.sh.
-extern "C" const lv_font_t status_numbers_20;
-
 namespace h1::cold {
 namespace {
 
@@ -47,32 +42,58 @@ constexpr char repositoryUrl[] = "https://github.com/lukashilverda/elegoo-h1-ht-
 
 struct Rect { int x, y, width, height; };
 
-// Output status icons on Home: 4-bit alpha masks, recoloured for each state.
-constexpr lv_img_dsc_t statusImage(const icons::Icon& icon) {
-    lv_img_dsc_t image{};
-    image.header.cf = LV_IMG_CF_ALPHA_4BIT;
-    image.header.w = icon.width & 0x7ffu;
-    image.header.h = icon.height & 0x7ffu;
-    image.data_size = icon.size;
-    image.data = icon.data;
-    return image;
+constexpr unsigned stopColor = 0xff827c;
+
+// The drying screen's spool, a front view: flange, wound filament, hub. Its turning marks are
+// small discs moved around the centre, since LVGL 8 cannot rotate widgets cheaply.
+constexpr int spoolX = 124, spoolY = 172, spoolRadius = 100;
+constexpr unsigned hubWindows = 3, rimHoles = 6;
+constexpr int hubWindowOrbit = 26, rimHoleOrbit = 92;
+constexpr int hubWindowSize = 14, rimHoleSize = 9;
+constexpr std::uint32_t spoolTurnMs = 4000;
+
+int orbit(int radius, int angle, bool cosine) {
+    const auto value = lv_trigo_sin(static_cast<std::int16_t>((angle + (cosine ? 90 : 0)) % 360));
+    return radius * value / LV_TRIGO_SIN_MAX;
 }
-constexpr lv_img_dsc_t fanImage = statusImage(icons::fan);
-constexpr lv_img_dsc_t heaterImage = statusImage(icons::heater);
-// Indexed by Rotation: off, interval, continuous.
-constexpr lv_img_dsc_t rotationImages[3]{
-    statusImage(icons::rotationOff), statusImage(icons::rotationInterval), statusImage(icons::rotationContinuous),
-};
-constexpr lv_img_dsc_t lidImages[2]{statusImage(icons::lidClosed), statusImage(icons::lidOpen)};
-constexpr lv_img_dsc_t chamberImage = statusImage(icons::chamber);
-constexpr lv_img_dsc_t trendUpImage = statusImage(icons::trendUp);
-constexpr lv_img_dsc_t trendDownImage = statusImage(icons::trendDown);
-constexpr unsigned warmingColor = 0xff6b6b;
-constexpr unsigned coolingColor = 0x6aa8ff;
-constexpr lv_img_dsc_t ventImages[2][2]{
-    {statusImage(icons::ventRearClosed), statusImage(icons::ventRearOpen)},
-    {statusImage(icons::ventBottomClosed), statusImage(icons::ventBottomOpen)},
-};
+
+// Places the marks for an angle in degrees, and keeps the angle so a stopped spool resumes from it.
+void turnSpool(void* var, std::int32_t angle) {
+    auto* rotor = static_cast<lv_obj_t*>(var);
+    const auto degrees = static_cast<int>(angle % 360);
+    for (unsigned i = 0; i < hubWindows + rimHoles; ++i) {
+        const bool hub = i < hubWindows;
+        const int spacing = hub ? 360 / static_cast<int>(hubWindows) : 360 / static_cast<int>(rimHoles);
+        const int index = static_cast<int>(hub ? i : i - hubWindows);
+        // The rim holes sit between the hub windows' spokes.
+        const int a = degrees + index * spacing + (hub ? 0 : spacing / 2);
+        const int radius = hub ? hubWindowOrbit : rimHoleOrbit;
+        const int size = hub ? hubWindowSize : rimHoleSize;
+        lv_obj_set_pos(lv_obj_get_child(rotor, static_cast<std::int32_t>(i)),
+                       static_cast<lv_coord_t>(spoolRadius + orbit(radius, a, true) - size / 2),
+                       static_cast<lv_coord_t>(spoolRadius + orbit(radius, a, false) - size / 2));
+    }
+    lv_obj_set_user_data(rotor, reinterpret_cast<void*>(static_cast<std::uintptr_t>(degrees)));
+}
+
+// Moisture leaving the spool: each droplet rises, sways a little and fades. Progress runs 0..1000.
+constexpr unsigned droplets = 3;
+constexpr int dropletRise = 74, dropletTop = 6;
+constexpr std::uint32_t dropletMs = 2700;
+
+void riseDroplet(void* var, std::int32_t progress) {
+    auto* drop = static_cast<lv_obj_t*>(var);
+    const auto baseX = static_cast<int>(reinterpret_cast<std::uintptr_t>(lv_obj_get_user_data(drop)));
+    const int p = static_cast<int>(progress);
+    lv_obj_set_pos(drop, static_cast<lv_coord_t>(baseX + orbit(4, p * 360 / 500, false)),
+                   static_cast<lv_coord_t>(dropletTop + dropletRise - dropletRise * p / 1000));
+    const int opacity = p < 120 ? 255 * p / 120 : p > 600 ? 255 * (1000 - p) / 400 : 255;
+    lv_obj_set_style_text_opa(drop, static_cast<lv_opa_t>(opacity), 0);
+}
+
+// Seven-segment digits for the remaining time: segments a to g, bit 0 to 6.
+constexpr std::uint8_t segmentMasks[10]{0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f};
+constexpr int digitWidth = 40, digitHeight = 76, segment = 9, digitGap = 10, colonWidth = 24;
 
 struct Destination { const char* icon; Action action; };
 constexpr Destination tabs[]{
@@ -83,9 +104,10 @@ constexpr Destination tabs[]{
 constexpr unsigned railWidth = 74;
 constexpr unsigned mainWidth = 394;
 
+// Home has no navigation rail in this build; Options and Settings keep theirs, though nothing
+// leads there.
 Action navigationFor(Page page) {
     switch (page) {
-    case Page::home: return Action::home;
     case Page::options: return Action::options;
     case Page::settings: return Action::settings;
     default: return Action::none;
@@ -243,143 +265,156 @@ struct ScreenBuilder {
         return text(box, "--", 12, 29, &lv_font_montserrat_24, accent);
     }
 
-    enum class Icon { thermometer, drop, clock, spool };
-
-    void badge(lv_obj_t* parent, int x, int y, Icon icon, unsigned base, unsigned glyph) {
-        auto* disc = panel(parent, {x, y, 42, 42}, base, 21);
-        switch (icon) {
-        case Icon::thermometer:
-            panel(disc, {18, 7, 7, 23}, glyph, 4);
-            panel(disc, {15, 23, 13, 13}, glyph, 7);
-            for (int dy = 0; dy < 12; dy += 5) panel(disc, {26, 10 + dy, 4, 2}, glyph, 1);
-            break;
-        case Icon::drop:
-            lv_obj_center(text(disc, LV_SYMBOL_TINT, 0, 0, &lv_font_montserrat_24, glyph));
-            break;
-        case Icon::clock:
-            panel(disc, {8, 8, 26, 26}, glyph, 13);
-            panel(disc, {11, 11, 20, 20}, base, 10);
-            panel(disc, {20, 13, 3, 10}, glyph, 1);
-            panel(disc, {20, 20, 8, 3}, glyph, 1);
-            break;
-        case Icon::spool:
-            panel(disc, {10, 9, 21, 24}, glyph, 8);
-            panel(disc, {21, 9, 12, 24}, muted, 6);
-            panel(disc, {25, 18, 4, 6}, base, 2);
-            break;
+    // Idle Home: the whole screen is the built-in filament presets. A tap starts drying at once.
+    void filamentGrid() {
+        ui.homeState_ = 0;
+        text(root, "Choose a filament", 16, 14, &lv_font_montserrat_24);
+        char note[24];
+        lv_snprintf(note, sizeof note, "Dries for %u h", presetSeconds / 3600);
+        lv_obj_align(text(root, note, 0, 0, &lv_font_montserrat_16, muted), LV_ALIGN_TOP_RIGHT, -16, 20);
+        constexpr int columns = 4, width = 109, height = 80, gap = 8;
+        for (unsigned i = 0; i < presetCount; ++i) {
+            const int column = static_cast<int>(i % columns);
+            const int line = static_cast<int>(i / columns);
+            auto* tile = panel(root, {10 + column * (width + gap), 54 + line * (height + gap), width, height}, card, 14);
+            bind(tile, static_cast<Action>(static_cast<unsigned>(Action::presetBase) + i));
+            // "PVA (80°C)" shows as PVA; the temperature below tells the two apart.
+            char name[profileNameLength + 1]{};
+            const char* full = presets[i].name;
+            const char* bracket = std::strstr(full, " (");
+            const auto length = bracket ? static_cast<std::size_t>(bracket - full) : std::strlen(full);
+            std::memcpy(name, full, length < profileNameLength ? length : profileNameLength);
+            const lv_font_t* font = &lv_font_montserrat_24;
+            if (lv_txt_get_width(name, static_cast<std::uint32_t>(std::strlen(name)), font, 0, LV_TEXT_FLAG_NONE) > width - 12) {
+                font = &lv_font_montserrat_16;
+            }
+            lv_obj_align(text(tile, name, 0, 0, font), LV_ALIGN_CENTER, 0, -13);
+            char value[24];
+            targetTemperature(value, static_cast<unsigned>(presets[i].celsius), cycle.settings.fahrenheit);
+            lv_obj_align(text(tile, value, 0, 0, &lv_font_montserrat_16, palette->hotGlyph), LV_ALIGN_CENTER, 0, 18);
         }
     }
 
-    lv_obj_t* homeTile(int x, int y, Icon icon, const char* name, Action action) {
-        auto* box = panel(root, {x, y, 181, 78}, card, 15);
-        if (action != Action::none) bind(box, action);
-        badge(box, 8, 18, icon, inactive, ink);
-        text(box, name, 57, 15, &lv_font_montserrat_14, muted);
-        return text(box, "--", 57, 37, &lv_font_montserrat_16);
+    lv_obj_t* disc(int radius, unsigned color, lv_obj_t* parent = nullptr, int x = spoolX, int y = spoolY) {
+        return panel(parent ? parent : root, {x - radius, y - radius, 2 * radius, 2 * radius}, color, LV_RADIUS_CIRCLE);
     }
 
-    // The status row's centre line, and the top of its numbers centred on it.
-    static constexpr int statusRowY = 20;
-    static constexpr int statusTextY = statusRowY - 15 / 2; // status_numbers_20's line height is 15.
-
-    lv_obj_t* statusIcon(lv_obj_t* parent, const lv_img_dsc_t& image, int x) {
-        auto* icon = lv_img_create(parent);
-        lv_img_set_src(icon, &image);
-        // Centre every icon on one row, whatever its height.
-        lv_obj_set_pos(icon, static_cast<lv_coord_t>(x), static_cast<lv_coord_t>(statusRowY - image.header.h / 2));
-        // Faint and muted, as for an idle output, until the first status update colours it.
-        lv_obj_set_style_img_recolor(icon, lv_color_hex(muted), 0);
-        lv_obj_set_style_img_recolor_opa(icon, LV_OPA_COVER, 0);
-        lv_obj_set_style_img_opa(icon, LV_OPA_40, 0);
-        return icon;
+    lv_obj_t* ring(int radius, unsigned color) {
+        auto* line = disc(radius, color);
+        lv_obj_set_style_bg_opa(line, LV_OPA_TRANSP, 0);
+        lv_obj_set_style_border_color(line, lv_color_hex(color), 0);
+        lv_obj_set_style_border_width(line, 2, 0);
+        lv_obj_set_style_border_opa(line, LV_OPA_50, 0);
+        return line;
     }
 
-    // Fan speed and fan, heater, spool rotation, the rear and bottom vents, then the lid, in the
-    // top-right corner. The speed is right-aligned against the fan icon, so the row stays compact
-    // while it is off.
-    void statusIcons(lv_obj_t* climate) {
-        // 5 px apart, ending 16 px from the card's right edge. The variants of each icon (open,
-        // closed, rotation modes) share one size.
-        const lv_img_dsc_t* row[]{&fanImage, &heaterImage, &rotationImages[0], &ventImages[0][0],
-                                  &ventImages[1][0], &lidImages[0]};
-        constexpr int gap = 5;
-        int x = 358 + gap;
-        for (const auto* image : row) x -= static_cast<int>(image->header.w) + gap;
-        constexpr int rpmWidth = 64;
-        ui.statusRpm_ = text(climate, "", x - gap - rpmWidth, statusTextY, &status_numbers_20, accent, rpmWidth);
-        lv_obj_set_style_text_align(ui.statusRpm_, LV_TEXT_ALIGN_RIGHT, 0);
-        lv_obj_t* icons[6];
-        for (unsigned i = 0; i < 6; ++i) {
-            icons[i] = statusIcon(climate, *row[i], x);
-            x += static_cast<int>(row[i]->header.w) + gap;
+    // A spool seen from the front. Its windows and rim holes turn while the spool motor turns.
+    void spool(bool running) {
+        disc(spoolRadius, inactive);
+        disc(84, palette->hotGlyph);
+        ring(70, palette->hotBase);
+        ring(56, palette->hotBase);
+        disc(40, inactive);
+        disc(11, background);
+        auto* rotor = disc(spoolRadius, background);
+        lv_obj_set_style_bg_opa(rotor, LV_OPA_TRANSP, 0);
+        for (unsigned i = 0; i < hubWindows + rimHoles; ++i) {
+            const int size = i < hubWindows ? hubWindowSize : rimHoleSize;
+            panel(rotor, {0, 0, size, size}, background, LV_RADIUS_CIRCLE);
         }
-        ui.statusFan_ = icons[0];
-        ui.statusHeater_ = icons[1];
-        ui.statusSpool_ = icons[2];
-        ui.statusVent_[0] = icons[3];
-        ui.statusVent_[1] = icons[4];
-        ui.statusLid_ = icons[5];
+        turnSpool(rotor, 0);
+        ui.spoolRotor_ = rotor;
+        if (!running) return;
+        // Droplets rise off the warm filament while the cycle runs.
+        for (unsigned i = 0; i < droplets; ++i) {
+            auto* drop = text(root, LV_SYMBOL_TINT, 0, dropletTop + dropletRise, &lv_font_montserrat_24, palette->wetGlyph);
+            const int x = spoolX - 42 + static_cast<int>(i) * 42 - 8;
+            lv_obj_set_user_data(drop, reinterpret_cast<void*>(static_cast<std::uintptr_t>(x)));
+            lv_obj_set_style_text_opa(drop, LV_OPA_TRANSP, 0);
+            lv_anim_t anim;
+            lv_anim_init(&anim);
+            lv_anim_set_var(&anim, drop);
+            lv_anim_set_exec_cb(&anim, riseDroplet);
+            lv_anim_set_values(&anim, 0, 1000);
+            lv_anim_set_time(&anim, dropletMs);
+            lv_anim_set_path_cb(&anim, lv_anim_path_ease_out);
+            // Staggered evenly: the middle droplet leads, then the right, then the left.
+            constexpr std::uint32_t order[droplets]{1, 0, 2};
+            lv_anim_set_delay(&anim, order[i] * dropletMs / droplets);
+            lv_anim_set_early_apply(&anim, false);
+            lv_anim_set_repeat_count(&anim, LV_ANIM_REPEAT_INFINITE);
+            lv_anim_start(&anim);
+        }
     }
 
-    void home() {
-        ui.homeHasCycle_ = cycle.cycleExists();
-        ui.homeNonStop_ = cycle.nonStop();
-        ui.homeProfile_ = cycle.settings.profile;
-        ui.homeFahrenheit_ = cycle.settings.fahrenheit;
-        ui.homeTarget_ = cycle.settings.targetCelsius();
-        auto* climate = panel(root, {10, 10, 374, 124}, card, 16);
-        bind(climate, Action::chamber);
-        // The readings sit under the status row.
-        badge(climate, 12, 57, Icon::thermometer, palette->hotBase, palette->hotGlyph);
-        badge(climate, 201, 57, Icon::drop, palette->wetBase, palette->wetGlyph);
-        text(climate, "Heater", 62, 50, &lv_font_montserrat_14, muted);
-        text(climate, "Humidity", 251, 50, &lv_font_montserrat_14, muted);
-        ui.chamber_ = text(climate, "--", 62, 70, &lv_font_montserrat_24);
-        ui.humidity_ = text(climate, "--", 251, 70, &lv_font_montserrat_24);
-        // Chamber air from the humidity sensor, beside a tiny box, level with the status row.
-        auto* box = statusIcon(climate, chamberImage, 16);
-        lv_obj_set_style_img_opa(box, LV_OPA_COVER, 0);
-        ui.homeChamber_ = text(climate, "--", 44, statusTextY, &status_numbers_20, muted);
-        // Red up while the chamber warms, blue down while it cools; hidden while steady.
-        ui.chamberTrend_ = statusIcon(climate, trendUpImage, 90);
-        lv_obj_set_style_img_opa(ui.chamberTrend_, LV_OPA_COVER, 0);
-        lv_obj_add_flag(ui.chamberTrend_, LV_OBJ_FLAG_HIDDEN);
-        statusIcons(climate);
-        const bool active = cycle.cycleExists();
-        const auto edit = active || cycle.nonStop() ? Action::none : Action::editCustom;
+    // HH:MM in seven-segment digits, built of panels; Ui::updateClock lights the segments.
+    void clock(int x, int y) {
+        auto* face = panel(root, {x, y, 4 * digitWidth + 2 * digitGap + colonWidth, digitHeight}, background);
+        lv_obj_set_style_bg_opa(face, LV_OPA_TRANSP, 0);
+        constexpr int t = segment;
+        constexpr int middle = (digitHeight - t) / 2;
+        constexpr Rect segments[7]{
+            {t, 0, digitWidth - 2 * t, t},                                   // a
+            {digitWidth - t, t, t, middle - t},                              // b
+            {digitWidth - t, middle + t, t, digitHeight - middle - 2 * t},   // c
+            {t, digitHeight - t, digitWidth - 2 * t, t},                     // d
+            {0, middle + t, t, digitHeight - middle - 2 * t},                // e
+            {0, t, t, middle - t},                                           // f
+            {t, middle, digitWidth - 2 * t, t},                              // g
+        };
+        // Two digits, the colon, two digits.
+        constexpr int digitX[4]{0, digitWidth + digitGap, 2 * digitWidth + digitGap + colonWidth,
+                                3 * digitWidth + 2 * digitGap + colonWidth};
+        for (unsigned i = 0; i < 4; ++i) {
+            auto* digit = panel(face, {digitX[i], 0, digitWidth, digitHeight}, background);
+            lv_obj_set_style_bg_opa(digit, LV_OPA_TRANSP, 0);
+            // A hair of space between segments, so they read as a display.
+            for (const auto& s : segments) panel(digit, {s.x + 1, s.y + 1, s.width - 2, s.height - 2}, rail, 3);
+            ui.digits_[i] = digit;
+        }
+        auto* colon = panel(face, {2 * digitWidth + digitGap, 0, colonWidth, digitHeight}, background);
+        lv_obj_set_style_bg_opa(colon, LV_OPA_TRANSP, 0);
+        for (const int dotY : {digitHeight / 3 - t / 2, digitHeight * 2 / 3 - t / 2}) {
+            panel(colon, {(colonWidth - t) / 2, dotY, t, t}, accent, 2);
+        }
+        ui.colon_ = colon;
+        ui.clockShown_ = ~0u;
+        ui.updateClock(cycle);
+    }
+
+    lv_obj_t* bigButton(Rect rect, const char* caption, Action action, bool primary = false) {
+        auto* object = button(rect, caption, action, primary);
+        lv_obj_set_style_radius(object, 15, 0);
+        lv_obj_set_style_text_font(lv_obj_get_child(object, 0), &lv_font_montserrat_24, 0);
+        if (!primary) lv_obj_set_style_text_color(lv_obj_get_child(object, 0), lv_color_hex(stopColor), 0);
+        return object;
+    }
+
+    // Home during a cycle: the spool, the time left and Stop. A paused cycle also offers Resume.
+    void drying() {
+        const bool running = cycle.running();
+        ui.homeState_ = running ? 1 : 2;
+        spool(running);
+        constexpr int left = 264, width = 204;
+        auto* name = text(root, profileName(cycle.settings.profile, cycle.settings), left, 22, &lv_font_montserrat_24,
+                          ink, width);
+        lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
         char value[24];
-        if (!cycle.nonStop() && cycle.settings.humidityTarget()) {
-            lv_snprintf(value, sizeof value, "Goal %u%% RH", cycle.settings.humidityTarget());
-            text(climate, value, 251, 101, &lv_font_montserrat_14, muted);
-        }
         targetTemperature(value, cycle.settings.targetCelsius(), cycle.settings.fahrenheit);
-        replace(homeTile(10, 145, Icon::thermometer, "Set temp",
-                         active ? Action::none : Action::editTemperature), value);
-        const char* timeLabel = cycle.nonStop() ? "Non-stop" : cycle.settings.humidityTarget() ? "Max time" :
-                                active ? "Remaining time" : "Set time";
-        ui.time_ = homeTile(203, 145, Icon::clock, timeLabel, edit);
-        auto* filament = homeTile(10, 233, Icon::spool, "Filament", active ? Action::none : Action::presets);
-        lv_obj_set_width(filament, 117);
-        lv_label_set_long_mode(filament, LV_LABEL_LONG_DOT);
-        replace(filament, profileName(cycle.settings.profile, cycle.settings));
-        const bool lastGraph = !active && context.history && context.history->size();
-        if (lastGraph) button({299, 233, 85, 78}, "Graph", Action::graph);
-        auto* play = button({203, 233, active || lastGraph ? 85 : 181, 78}, LV_SYMBOL_PLAY,
-                            active ? Action::resume : Action::start);
-        lv_obj_set_style_radius(play, 15, 0);
-        lv_obj_set_style_border_width(play, 2, 0);
-        lv_obj_set_style_border_color(play, lv_color_hex(accent), 0);
-        lv_obj_set_style_text_color(lv_obj_get_child(play, 0), lv_color_hex(accent), 0);
-        lv_obj_set_style_text_font(lv_obj_get_child(play, 0), &lv_font_montserrat_24, 0);
-        if (active) {
-            ui.homeAction_ = play;
-            ui.updateHomeAction(cycle);
-            auto* stop = button({299, 233, 85, 78}, LV_SYMBOL_STOP, Action::stop);
-            lv_obj_set_style_radius(stop, 15, 0);
-            lv_obj_set_style_text_color(lv_obj_get_child(stop, 0), lv_color_hex(0xff827c), 0);
-            lv_obj_set_style_text_font(lv_obj_get_child(stop, 0), &lv_font_montserrat_24, 0);
+        text(root, value, left, 54, &lv_font_montserrat_16, palette->hotGlyph);
+        clock(left, 94);
+        auto* caption = text(root, !running ? "Paused" : cycle.nonStop() ? "elapsed" : "remaining", 0, 182,
+                             &lv_font_montserrat_16, running ? muted : amber, width);
+        lv_obj_set_x(caption, left);
+        lv_obj_set_style_text_align(caption, LV_TEXT_ALIGN_CENTER, 0);
+        if (running) {
+            bigButton({left, 230, width, 78}, LV_SYMBOL_STOP "  Stop", Action::stop);
+        } else {
+            bigButton({left, 230, 98, 78}, LV_SYMBOL_PLAY, Action::resume, true);
+            bigButton({left + 106, 230, 98, 78}, LV_SYMBOL_STOP, Action::stop);
         }
     }
+
 
     lv_obj_t* row(int y, const char* name, Action action, const char* value = nullptr, int height = 65) {
         auto* item = panel(root, {2, y, 366, height}, card, 12);
@@ -988,6 +1023,7 @@ struct ScreenBuilder {
         text(root, title, 58, 54, &lv_font_montserrat_24, amber);
         text(root, message, 58, 99, &lv_font_montserrat_16, ink, 361);
         button({58, 224, 105, 44}, "Error log", Action::faultLog);
+        // Manual fan stays: after P03 it is how the user cools the heater.
         if (coolFan) button({171, 224, 126, 44}, "Manual fan", Action::coolFan);
         button({304, 224, 116, 44}, "OK", Action::confirm, true);
     }
@@ -1029,14 +1065,6 @@ Action Ui::takeAction() {
     const auto action = action_;
     action_ = Action::none;
     return action;
-}
-
-void Ui::updateHomeAction(const Cycle& cycle) {
-    if (!homeAction_) return;
-    const bool paused = cycle.phase() == Phase::paused;
-    replace(lv_obj_get_child(homeAction_, 0), paused ? LV_SYMBOL_PLAY : LV_SYMBOL_PAUSE);
-    lv_obj_set_user_data(homeAction_, reinterpret_cast<void*>(
-        static_cast<std::uintptr_t>(paused ? Action::resume : Action::pause)));
 }
 
 void Ui::setTheme(unsigned theme) {
@@ -1085,12 +1113,6 @@ void Ui::show(Page page, const Cycle& cycle, const UiContext& context) {
     if (keepShell && destination == selectedTab_) {
         if (page == Page::options && optionsEditable_ == cycle.optionsEditable() &&
             optionsRunning_ == cycle.running()) return;
-        if (page == Page::home && homeHasCycle_ == cycle.cycleExists() && homeNonStop_ == cycle.nonStop() &&
-            homeProfile_ == cycle.settings.profile && homeFahrenheit_ == cycle.settings.fahrenheit &&
-            homeTarget_ == cycle.settings.targetCelsius()) {
-            updateHomeAction(cycle);
-            return;
-        }
     }
 
     if (auto* position = savedScroll(); list_ && position) *position = lv_obj_get_scroll_y(list_);
@@ -1111,10 +1133,11 @@ void Ui::show(Page page, const Cycle& cycle, const UiContext& context) {
         }
     }
     if (destination != Action::none) selectTab(destination);
-    chamber_ = humidity_ = thermistor_ = time_ = progress_ = nullptr;
-    statusFan_ = statusRpm_ = statusHeater_ = statusSpool_ = statusLid_ = startLidNote_ = statusVent_[0] = statusVent_[1] = homeChamber_ = chamberTrend_ = nullptr;
-    statusShown_ = false;
-    temperatureSlider_ = fanValue_ = rotationValue_ = lid_ = manualFan_ = homeAction_ = nullptr;
+    chamber_ = humidity_ = thermistor_ = time_ = progress_ = startLidNote_ = nullptr;
+    homeState_ = -1;
+    digits_[0] = digits_[1] = digits_[2] = digits_[3] = colon_ = spoolRotor_ = nullptr;
+    spoolTurning_ = false;
+    temperatureSlider_ = fanValue_ = rotationValue_ = lid_ = manualFan_ = nullptr;
     filamentReminder_ = nullptr;
     humidityHoldSlider_ = humidityHoldLabel_ = nullptr;
     customTemperature_ = customTime_ = customHumidity_ = humiditySlider_ = nameInput_ = nameSummary_ = volumeLabel_ = nullptr;
@@ -1132,7 +1155,10 @@ void Ui::show(Page page, const Cycle& cycle, const UiContext& context) {
     case Page::boot:
         lv_obj_center(text(screen_, "H1 HT  /  Dryer", 0, 0, &lv_font_montserrat_24, accent));
         break;
-    case Page::home: b.home(); break;
+    case Page::home:
+        if (cycle.cycleExists()) b.drying();
+        else b.filamentGrid();
+        break;
     case Page::options: b.options(); break;
     case Page::spoolRotation: b.spoolRotation(); break;
     case Page::fanControl: b.fanControl(); break;
@@ -1174,7 +1200,6 @@ void Ui::show(Page page, const Cycle& cycle, const UiContext& context) {
         char summary[144];
         lv_snprintf(summary, sizeof summary, "%s\nAt chamber temperature: %u min.", message, cycle.effectiveSeconds() / 60);
         b.modal("Cycle finished", summary, "Done");
-        if (context.history && context.history->size()) b.button({74, 209, 158, 45}, "Drying graph", Action::graph);
         break;
     }
     case Page::fault:
@@ -1450,40 +1475,22 @@ void Ui::updateChart(const History& history, bool fahrenheit) {
 }
 
 void Ui::updateStatus(const OutputStatus& status) {
-    if (!statusFan_ || (statusShown_ && status == status_)) return;
-    status_ = status;
-    statusShown_ = true;
-    // Off icons stay faintly visible so the row keeps its shape.
-    const auto light = [](lv_obj_t* icon, bool on, unsigned color) {
-        lv_obj_set_style_img_recolor(icon, lv_color_hex(on ? color : muted), 0);
-        lv_obj_set_style_img_recolor_opa(icon, LV_OPA_COVER, 0);
-        lv_obj_set_style_img_opa(icon, on ? LV_OPA_COVER : LV_OPA_40, 0);
-    };
-    light(statusFan_, status.fan, accent);
-    char rpm[8] = "";
-    if (status.fan && status.fanRpm >= 0) lv_snprintf(rpm, sizeof rpm, "%d", status.fanRpm);
-    lv_label_set_text(statusRpm_, rpm);
-    light(statusHeater_, status.heater, palette->hotGlyph); // The thermometer badge's glyph colour.
-    // The shape shows the setting (off, interval, continuous); it lights while the spool turns.
-    lv_img_set_src(statusSpool_, &rotationImages[static_cast<unsigned>(status.rotation)]);
-    light(statusSpool_, status.spool, accent);
-    // An open lid stops the outputs, so it lights in the warning colour.
-    lv_img_set_src(statusLid_, &lidImages[status.lidOpen ? 1 : 0]);
-    light(statusLid_, status.lidOpen, palette->amber);
-    for (unsigned i = 0; i < 2; ++i) {
-        const bool open = status.ventOpen[i];
-        lv_img_set_src(statusVent_[i], &ventImages[i][open ? 1 : 0]);
-        light(statusVent_[i], open, accent);
+    if (!spoolRotor_ || status.spool == spoolTurning_) return;
+    spoolTurning_ = status.spool;
+    if (!spoolTurning_) {
+        // The marks stay where they are, as a real spool would.
+        lv_anim_del(spoolRotor_, turnSpool);
+        return;
     }
-    if (status.chamberTrend) {
-        const bool warming = status.chamberTrend > 0;
-        lv_img_set_src(chamberTrend_, warming ? &trendUpImage : &trendDownImage);
-        lv_obj_set_style_img_recolor(chamberTrend_, lv_color_hex(warming ? warmingColor : coolingColor), 0);
-        lv_obj_clear_flag(chamberTrend_, LV_OBJ_FLAG_HIDDEN);
-        placeChamberTrend();
-    } else {
-        lv_obj_add_flag(chamberTrend_, LV_OBJ_FLAG_HIDDEN);
-    }
+    const auto from = static_cast<std::int32_t>(reinterpret_cast<std::uintptr_t>(lv_obj_get_user_data(spoolRotor_)));
+    lv_anim_t anim;
+    lv_anim_init(&anim);
+    lv_anim_set_var(&anim, spoolRotor_);
+    lv_anim_set_exec_cb(&anim, turnSpool);
+    lv_anim_set_values(&anim, from, from + 360);
+    lv_anim_set_time(&anim, spoolTurnMs);
+    lv_anim_set_repeat_count(&anim, LV_ANIM_REPEAT_INFINITE);
+    lv_anim_start(&anim);
 }
 
 void Ui::updateLid(bool open) {
@@ -1493,13 +1500,40 @@ void Ui::updateLid(bool open) {
     if (std::strcmp(lv_label_get_text(startLidNote_), note) != 0) lv_label_set_text(startLidNote_, note);
 }
 
-void Ui::placeChamberTrend() {
-    if (!chamberTrend_ || !homeChamber_) return;
-    lv_obj_update_layout(homeChamber_);
-    lv_obj_set_x(chamberTrend_, static_cast<lv_coord_t>(lv_obj_get_x(homeChamber_) + lv_obj_get_width(homeChamber_) + 4));
+void Ui::updateClock(const Cycle& cycle) {
+    if (!digits_[0]) return;
+    // Completed minutes for elapsed time; remaining time rounds up, so 00:00 means done.
+    const unsigned minutes = cycle.nonStop() ? cycle.elapsedSeconds() / 60 :
+                             (cycle.seconds() + 59) / 60;
+    // Two digits for hours: past 99:59 the clock stays there.
+    const unsigned value = minutes > 99 * 60 + 59 ? 9959 : minutes / 60 * 100 + minutes % 60;
+    if (value != clockShown_) {
+        constexpr unsigned divisors[4]{1000, 100, 10, 1};
+        for (unsigned i = 0; i < 4; ++i) {
+            const unsigned digit = value / divisors[i] % 10;
+            if (clockShown_ != ~0u && clockShown_ / divisors[i] % 10 == digit) continue;
+            for (unsigned s = 0; s < 7; ++s) {
+                // Unlit segments stay faintly visible, like a real display.
+                const bool lit = (segmentMasks[digit] >> s) & 1u;
+                lv_obj_set_style_bg_color(lv_obj_get_child(digits_[i], static_cast<std::int32_t>(s)),
+                                          lv_color_hex(lit ? accent : rail), 0);
+            }
+        }
+        clockShown_ = value;
+    }
+    // The colon pulses once a second while the cycle runs; it dims rather than vanishes, so the
+    // time stays readable.
+    const lv_opa_t opacity = cycle.running() && lv_tick_get() % 1000 >= 500 ? LV_OPA_30 : LV_OPA_COVER;
+    if (lv_obj_get_style_opa(colon_, 0) != opacity) lv_obj_set_style_opa(colon_, opacity, 0);
 }
 
 void Ui::update(const Cycle& cycle, const Readings& values) {
+    if (page_ == Page::home) {
+        // Home follows the cycle: the grid when idle, the drying screen while it runs or is paused.
+        const int state = !cycle.cycleExists() ? 0 : cycle.running() ? 1 : 2;
+        if (state != homeState_) show(Page::home, cycle);
+        updateClock(cycle);
+    }
     if (rotationValue_) {
         char value[24];
         if (cycle.settings.rotation == Rotation::continuous) {
@@ -1522,51 +1556,18 @@ void Ui::update(const Cycle& cycle, const Readings& values) {
     const bool fahrenheit = cycle.settings.fahrenheit;
     const bool unitChanged = !readingsCached_ || fahrenheit != displayedFahrenheit_;
     const auto now = lv_tick_get();
-    const int homeValue = homeTemperature_.update(now, values.thermistorAt, values.thermistorHundredths,
-                                                  cycle.settings.targetCelsius(), cycle.running(), values.thermistorValid);
-    // Updated on every page so the average is ready when Home opens.
-    const int homeHumidity = homeHumidity_.update(now, values.humidityTenths, values.chamberValid);
     const bool detailedReadout = page_ == Page::diagnostics || page_ == Page::chamber;
     if (!detailedReadout || unitChanged || now - readoutAt_ >= 500) {
         readoutAt_ = now;
         const bool chamberChanged = !readingsCached_ || displayed_.chamberValid != values.chamberValid;
-        const bool home = page_ == Page::home;
-        const bool hotChanged = displayed_.thermistorValid != values.thermistorValid ||
-                                displayedHomeTemperature_ != homeValue;
         const bool airChanged = chamberChanged || displayed_.chamberHundredths != values.chamberHundredths;
-        if (chamber_ && (unitChanged || (home ? hotChanged : airChanged))) {
-            if (home) {
-                if (values.thermistorValid) {
-                    // Convert and round to whole degrees in one step.
-                    const int scale = fahrenheit ? 500 : 100;
-                    const int t = fahrenheit ? homeValue * 9 + 32 * scale : homeValue;
-                    lv_snprintf(buffer, sizeof buffer, "%d °%c", (t + (t >= 0 ? scale / 2 : -scale / 2)) / scale,
-                                fahrenheit ? 'F' : 'C');
-                } else {
-                    lv_snprintf(buffer, sizeof buffer, "--");
-                }
-            } else {
-                temperature(buffer, values.chamberHundredths, fahrenheit, values.chamberValid);
-            }
+        if (chamber_ && (unitChanged || airChanged)) {
+            temperature(buffer, values.chamberHundredths, fahrenheit, values.chamberValid);
             replace(chamber_, buffer);
         }
-        if (homeChamber_ && (unitChanged || airChanged)) {
+        if (humidity_ && (chamberChanged || displayed_.humidityTenths != values.humidityTenths)) {
             if (values.chamberValid) {
-                const int t = inChosenUnit(values.chamberHundredths, fahrenheit);
-                lv_snprintf(buffer, sizeof buffer, "%d °%c", (t + (t >= 0 ? 50 : -50)) / 100, fahrenheit ? 'F' : 'C');
-                replace(homeChamber_, buffer);
-            } else {
-                replace(homeChamber_, "--");
-            }
-            placeChamberTrend();
-        }
-        const bool humidityChanged = home ? displayedHomeHumidity_ != homeHumidity :
-                                            displayed_.humidityTenths != values.humidityTenths;
-        if (humidity_ && (chamberChanged || humidityChanged)) {
-            if (values.chamberValid) {
-                // Home shows the smoothed whole percent, the detail pages the raw reading.
-                if (home) lv_snprintf(buffer, sizeof buffer, "%d %%RH", homeHumidity);
-                else lv_snprintf(buffer, sizeof buffer, "%d.%d %%RH", values.humidityTenths / 10, values.humidityTenths % 10);
+                lv_snprintf(buffer, sizeof buffer, "%d.%d %%RH", values.humidityTenths / 10, values.humidityTenths % 10);
                 replace(humidity_, buffer);
             } else {
                 replace(humidity_, "--");
@@ -1578,8 +1579,6 @@ void Ui::update(const Cycle& cycle, const Readings& values) {
             replace(thermistor_, buffer);
         }
         displayed_ = values;
-        displayedHomeTemperature_ = homeValue;
-        displayedHomeHumidity_ = homeHumidity;
         displayedFahrenheit_ = fahrenheit;
         readingsCached_ = true;
     }
@@ -1600,4 +1599,3 @@ void Ui::update(const Cycle& cycle, const Readings& values) {
 }
 
 }  // namespace h1::cold
-

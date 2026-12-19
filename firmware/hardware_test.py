@@ -29,6 +29,10 @@ STEP_TIMER = 0x40000C00
 BUZZ_TIMER = 0x40001000
 BUZZ_PIN = 1 << 10
 BOOT_NOTES = [960, 960]
+# Centres of tiles in the idle filament grid: 4 columns of 109 px, 3 rows of 80 px, 8 px apart.
+PLA_TILE = (64, 94)
+PETG_TILE = (181, 94)
+STOP_BUTTON = (366, 269)
 NORMAL_PWM, WARMUP_PWM = 4320, 3840
 LID_OPEN = 1 << 2
 MOTOR_DISABLED, MOTOR_DIRECTION, MOTOR_STEP = 1 << 1, 1 << 2, 1 << 3
@@ -87,7 +91,9 @@ class Board:
         self.cut_heating_after = 570
         self.buzzer_notes = []
         self.warning_at = None
-        self.home_at = None
+        self.home_at = None  # Last time the idle filament grid was drawn.
+        self.paused_at = None  # Last time the drying screen was drawn for a paused cycle.
+        self.drying_at = None  # Last time it was drawn for a running cycle.
         self.touch_home_used = False
         self.touch_warning_used = False
         self.i2c_slaves = []
@@ -179,8 +185,12 @@ class Board:
             if self.expected_label and cpu.mem_read(pointer, len(self.expected_label)) == self.expected_label:
                 self.saw_screen_label = True
             if self.has_real_inputs:
-                if cpu.mem_read(pointer, 9) == b"Set temp\0":
+                if cpu.mem_read(pointer, 18) == b"Choose a filament\0":
                     self.home_at = self.read(self.ticks)
+                if cpu.mem_read(pointer, 7) == b"Paused\0":
+                    self.paused_at = self.read(self.ticks)
+                if cpu.mem_read(pointer, 10) == b"remaining\0":
+                    self.drying_at = self.read(self.ticks)
                 if cpu.mem_read(pointer, 17) == b"Before you start\0":
                     self.warning_at = self.read(self.ticks)
         elif address == self.flush:
@@ -353,7 +363,7 @@ class Board:
             if is_home and not self.touch_home_used:
                 hit = now - self.home_at < 135
                 self.touch_home_used = not hit
-                self.cpu.mem_write(cpu.reg_read(UC_ARM_REG_R1), struct.pack("<II", 340, 270))
+                self.cpu.mem_write(cpu.reg_read(UC_ARM_REG_R1), struct.pack("<II", *PLA_TILE))
             elif is_warning and not self.touch_warning_used:
                 hit = now - self.warning_at < 135
                 self.touch_warning_used = not hit
@@ -377,10 +387,10 @@ class Board:
         if fault:
             assert self.saw_screen_label and self.buzzer_notes == [880, 1320, 1760] * 2, self.buzzer_notes
         else:
+            # A tap on a filament starts at once: the filament reminder page never shows.
+            assert self.warning_at is None and self.touch_home_used and self.drying_at is not None
             if reminder:
-                assert self.warning_at is not None and self.buzzer_notes == BOOT_NOTES + [988, 1319, 1568]
-            else:
-                assert self.warning_at is None and self.touch_home_used
+                assert self.buzzer_notes == BOOT_NOTES + [988, 1319, 1568], self.buzzer_notes
             assert self.lid_cutoff_verified
 
 
@@ -420,7 +430,7 @@ def test_fault_backlight(board):
         if board.saw_screen_label and log_at is None:
             log_at = now
             board.write(board.ticks, now + 120000)
-        if fault_at is not None and board.home_at > fault_at and acknowledged is None:
+        if fault_at is not None and (board.paused_at or 0) > fault_at and acknowledged is None:
             acknowledged = now
             board.write(board.ticks, now + 59900)
         if acknowledged is not None and now - acknowledged >= 60010:
@@ -437,7 +447,7 @@ def test_fault_backlight(board):
         if board.home_at is not None and start_at is None:
             start_at = board.home_at + 100
         hit = start_at is not None and 0 <= now - start_at < 55
-        point = (340, 270)
+        point = PLA_TILE
         if fault_at is not None and 120100 <= now - fault_at < 120155:
             hit, point = True, (110, 247)  # Open Error log.
         if log_at is not None and 120100 <= now - log_at < 120155:
@@ -457,71 +467,61 @@ def test_fault_backlight(board):
     assert lights == [False, True, False, True, False], lights
 
 
-def test_filament_profile_flow(board):
-    board.has_real_inputs = True
+def test_filament_tap_and_stop(board):
+    board.has_real_inputs = board.heat_enabled_by_test = True
+    board.cut_heating_after = 1 << 30
     board.write(PC + 8, VENT_READY | 1)
     board.write(PA + 8, 2)
-    first_touch = None
-    taps = [
-        (180, 183),  # Home → Set temp
-        (240, 198),  # 65 °C on the quick-temperature slider
-        (61, 34),    # Back after temperature autosave
-        (390, 185),  # Home → Set time
-        (225, 182),  # Open the duration picker.
-        (424, 213),  # 96 h shortcut.
-        (68, 120),   # Fine tune to 95 h 30 min.
-        (200, 281),  # Done, return to drying options.
-        (350, 87),  # Humidity drying with the default 20% RH goal
-        (434, 296),  # Longest hold time below the selected maximum
-        (61, 34),    # Back
-        (177, 270),  # Home → Filament
-        (350, 88),   # My profiles
-        (318, 291),  # Save current as preset
-        (65, 170),   # 'q' on the profile-name keyboard
-        (407, 35),   # Save and select the preset in My profiles
-        (198, 161),  # Edit the saved preset
-        (430, 182),  # Raise the target to 85 °C
-        (402, 35),   # Name preset
-        (407, 35),   # Save with the existing name
-    ]
+    stopped_at = None
 
-    def touch_callback(cpu, _address, _size, _user):
-        nonlocal first_touch
-        now = board.read(board.ticks)
-        if first_touch is None and board.home_at is not None:
-            first_touch = board.home_at + 100
-        hit = False
-        if first_touch is not None and now >= first_touch:
-            elapsed = now - first_touch
-            step = elapsed // 195
-            if step >= len(taps):
-                cpu.emu_stop()
-                return
-            hit = elapsed % 195 < 55
-            if hit:
-                cpu.mem_write(cpu.reg_read(UC_ARM_REG_R1), struct.pack("<II", *taps[step]))
-        cpu.reg_write(UC_ARM_REG_R0, int(hit))
+    def sample(cpu, _address, _size, _user):
+        cpu.mem_write(cpu.reg_read(UC_ARM_REG_R2), struct.pack("<Iff", 0, 23.0, 30.0))
+        cpu.reg_write(UC_ARM_REG_R0, 1)
         cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
 
-    address = board.symbols["h1::board::Touchscreen::read(h1::board::TouchPoint&)"]
-    board.cpu.hook_add(UC_HOOK_CODE, touch_callback, begin=address, end=address)
-    board.boot()
+    def touch(cpu, _address, _size, _user):
+        nonlocal stopped_at
+        now = board.read(board.ticks)
+        point = None
+        if board.drying_at is None:
+            if board.home_at is not None and 100 <= now - board.home_at < 155:
+                point = PETG_TILE
+        elif stopped_at is None:
+            if 300 <= now - board.drying_at < 355:
+                point = STOP_BUTTON
+            if board.home_at > board.drying_at:
+                stopped_at = now
+        elif now - stopped_at >= 300:
+            cpu.emu_stop()
+            return
+        if point:
+            cpu.mem_write(cpu.reg_read(UC_ARM_REG_R1), struct.pack("<II", *point))
+        cpu.reg_write(UC_ARM_REG_R0, int(point is not None))
+        cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
 
-    # Configuration records have a five-word header followed by settings and profile slots.
-    saved = []
-    for offset in range(0, 4096 - 80 * 4 + 1, 16):
-        record = JOURNAL + offset
-        if board.read(record) != 0x48435435:
+    for callback, name in ((sample, "h1::HumiditySensor::poll(unsigned long, h1::ChamberReading&)"),
+                           (touch, "h1::board::Touchscreen::read(h1::board::TouchPoint&)")):
+        board.cpu.hook_add(UC_HOOK_CODE, callback, begin=board.symbols[name], end=board.symbols[name])
+    board.boot()
+    assert board.drying_at is not None and stopped_at is not None, (board.home_at, board.drying_at)
+    assert not board.heating and board.warning_at is None
+
+    # Journal, in write order: full records (header, sequence, remaining seconds, total, checksum,
+    # then settings, whose first word holds the profile) and the 4-word checkpoints after them
+    # (header, remaining seconds, total, checksum) that update the remaining time.
+    states = []
+    word = JOURNAL
+    while word < JOURNAL + 2048:
+        header = board.read(word)
+        if header == 0x48435435:
+            states.append((board.read(word + 8), board.read(word + 5 * 4) & 0xff))
+            word += 80 * 4
             continue
-        selection = board.read(record + 5 * 4) & 0xff
-        if selection == 13:
-            slot = record + 7 * 4
-            name = board.cpu.mem_read(slot, 16).split(b"\x00")[0]
-            program = board.read(slot + 16)
-            saved.append((bytes(name), program & 0xff, (program >> 8) & 0xff, (program >> 16) & 0xff, program >> 24))
-    assert saved == [(b"q", 65, 191, 20, 190), (b"q", 85, 191, 20, 190)], saved
-    assert first_touch is not None
-    assert not board.heating
+        if header == 0x48434333 and states:
+            states.append((board.read(word + 4), states[-1][1]))
+        word += 16
+    # PETG started with its full eight hours, and Stop saved the cycle as ended.
+    assert (8 * 60 * 60, 1) in states and states[-1] == (0, 1), states
 
 
 def test_automatic_start_and_lid(board):
@@ -860,41 +860,6 @@ def test_fan_qualification(board):
     assert board.hw("takeFanPulse()") and board.heating
 
 
-def test_manual_fan(board):
-    def touch_callback(cpu, _address, _size, _user):
-        hit = False
-        if board.home_at is not None:
-            elapsed = board.read(board.ticks) - board.home_at
-            board.write(PA + 8, 2 | (LID_OPEN if 900 <= elapsed < 1020 else 0))
-            if 210 <= elapsed < 370:
-                cpu.mem_write(cpu.reg_read(UC_ARM_REG_R1), struct.pack("<II", 245, 285 - (elapsed - 210)))
-                hit = True
-            for start, x, y in ((80, 40, 165), (410, 280, 282), (540, 240, 155),
-                                (670, 44, 155), (800, 240, 155)):
-                if start <= elapsed < start + 55:
-                    cpu.mem_write(cpu.reg_read(UC_ARM_REG_R1), struct.pack("<II", x, y))
-                    hit = True
-                    break
-            if 630 <= elapsed < 660 or 890 <= elapsed < 900:
-                assert 2300 <= board.read(FAN_COMPARE) <= 2500
-            elif 760 <= elapsed < 790 or elapsed >= 950:
-                assert not board.read(FAN_COMPARE)
-            assert not board.heating and board.read(PC + 0x0C) & MOTOR_DISABLED
-            if elapsed >= 1100:
-                cpu.emu_stop()
-                return
-        cpu.reg_write(UC_ARM_REG_R0, int(hit))
-        cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
-
-    board.has_real_inputs = True
-    board.write(PC + 8, VENT_READY | 1)
-    board.write(PA + 8, 2)
-    touch = board.symbols["h1::board::Touchscreen::read(h1::board::TouchPoint&)"]
-    board.cpu.hook_add(UC_HOOK_CODE, touch_callback, begin=touch, end=touch)
-    board.boot()
-    assert board.home_at is not None and board.read(board.ticks) - board.home_at >= 1100
-
-
 def test_warmup_fan(board):
     board.call("h1::board::initialize()")
     board.hw("initialize()")
@@ -1213,59 +1178,6 @@ def test_uart(board):
     assert exchange()[:30] == wire(b"\r\nc")
 
 
-def test_uart_toggle(board, was_enabled=False):
-    board.has_real_inputs = True
-    board.write(PC + 8, VENT_READY | 1)
-    start = None
-    reset_requested = False
-    labels = []
-    taps = [(43, 254), None, None, None, False, False, (240, 135), (384, 105), (345, 230)]
-
-    def touch(cpu, _address, _size, _user):
-        nonlocal start
-        now = board.read(board.ticks)
-        if start is None and board.home_at is not None:
-            start = board.home_at + 100
-        down = False
-        if start is not None and now >= start:
-            index, elapsed = divmod(now - start, 260)
-            if index >= len(taps):
-                cpu.emu_stop()
-                return
-            target = taps[index]
-            down = target is not False and elapsed < (55 if target else 180)
-            if down:
-                point = target or (246, 298 - elapsed * 215 // 180)
-                cpu.mem_write(cpu.reg_read(UC_ARM_REG_R1), struct.pack("<II", *point))
-        cpu.reg_write(UC_ARM_REG_R0, int(down))
-        cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
-
-    def record_label(cpu, _address, _size, _user):
-        pointer = cpu.reg_read(UC_ARM_REG_R1)
-        if pointer:
-            labels.append(bytes(cpu.mem_read(pointer, 38)).split(b"\0", 1)[0])
-
-    def restart(cpu, _access, _address, _size, value, _user):
-        nonlocal reset_requested
-        assert value & 0xffff0004 == 0x05fa0004
-        reset_requested = True
-        cpu.emu_stop()
-
-    if was_enabled:
-        def read_pads(_cpu, _access, address, _size, _value, _user):
-            board.write(address, board.read(PA + 0x0c) & (1 << 14))
-        board.cpu.hook_add(UC_HOOK_MEM_READ, read_pads, begin=PA + 8, end=PA + 8)
-    address = board.symbols["h1::board::Touchscreen::read(h1::board::TouchPoint&)"]
-    board.cpu.hook_add(UC_HOOK_CODE, touch, begin=address, end=address)
-    board.cpu.hook_add(UC_HOOK_CODE, record_label, begin=board.set_label, end=board.set_label)
-    board.cpu.hook_add(UC_HOOK_MEM_WRITE, restart, begin=0xE000ED0C, end=0xE000ED0C)
-    board.boot()
-    assert reset_requested, labels[-20:]
-    assert not board.heating and not board.read(FAN_COMPARE)
-    assert (b"Disable UART?" if was_enabled else b"Enable UART?") in labels
-    return bytes(board.cpu.mem_read(JOURNAL, 4096))
-
-
 def test_boot(board, recovery=False, muted=False, uart=False):
     if recovery:
         board.load_saved_cycle((700 << 8) | 0xfb)
@@ -1273,7 +1185,7 @@ def test_boot(board, recovery=False, muted=False, uart=False):
     else:
         if muted:
             board.load_saved_cycle(0x60)  # Idle with sound off.
-        board.expected_label = b"Set temp\0"
+        board.expected_label = b"Choose a filament\0"
     if uart:
         def read_pads(_cpu, _access, address, _size, _value, _user):
             board.write(address, board.read(PA + 0x0c) & (1 << 14))
@@ -1442,7 +1354,7 @@ def main():
     test_outputs(outputs)
     test_step_timing(Board(args.image, args.nm))
     test_fan_qualification(Board(args.image, args.nm))
-    test_manual_fan(Board(args.image, args.nm))
+
     test_warmup_fan(Board(args.image, args.nm))
     test_reverse_rotation(Board(args.image, args.nm))
     test_manual_spool_without_fan(Board(args.image, args.nm))
@@ -1474,7 +1386,7 @@ def main():
                              (Board(args.image, args.nm, pll=False), 7999)):
         test_boot(fallback)
         assert fallback.read(0xE000E014) == reload
-    test_filament_profile_flow(Board(args.image, args.nm))
+    test_filament_tap_and_stop(Board(args.image, args.nm))
     Board(args.image, args.nm).start_control_scenario()
     Board(args.image, args.nm).start_control_scenario(reminder=False)
     Board(args.image, args.nm).start_control_scenario(fault="sensor")
@@ -1489,17 +1401,8 @@ def main():
         probe.call("h1::board::initialize()")
         test_uart_pins(probe, stuck=True, recover=recover)
     print("UART pin recovery, simultaneous CSV and message history, framing errors and TX recovery passed.")
-    enabled = test_uart_toggle(Board(args.image, args.nm))
-    after_enable = Board(args.image, args.nm)
-    after_enable.cpu.mem_write(JOURNAL, enabled)
-    test_boot(after_enable, uart=True)
-    before_disable = Board(args.image, args.nm)
-    before_disable.cpu.mem_write(JOURNAL, enabled)
-    disabled = test_uart_toggle(before_disable, was_enabled=True)
-    after_disable = Board(args.image, args.nm)
-    after_disable.cpu.mem_write(JOURNAL, disabled)
-    test_boot(after_disable)
-    print("Experimental menu, save and reset on both UART changes, and pin ownership after reboot passed.")
+    # The UART toggle sits in Settings > Experimental, which this build cannot reach.
+
 
 
 if __name__ == "__main__":

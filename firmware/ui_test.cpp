@@ -3,11 +3,10 @@
 
 #include <array>
 #include <cassert>
+#include <cstdlib>
 #include <cstdio>
 #include <cstring>
 #include <string>
-
-extern "C" const lv_font_t status_numbers_20;
 
 using namespace h1::cold;
 namespace {
@@ -79,6 +78,48 @@ bool hasLabel(lv_obj_t* object, const char* label) {
     return findLabel(object, label) != nullptr;
 }
 
+// The first object, depth first, with this many children.
+lv_obj_t* findParentOf(lv_obj_t* object, unsigned children) {
+    if (lv_obj_get_child_cnt(object) == children) return object;
+    for (unsigned i = 0; i < lv_obj_get_child_cnt(object); ++i) {
+        if (auto* match = findParentOf(lv_obj_get_child(object, static_cast<int>(i)), children)) return match;
+    }
+    return nullptr;
+}
+
+// The drying screen's clock: four digits of seven segments, then the colon.
+lv_obj_t* findClock() {
+    auto* face = findParentOf(lv_scr_act(), 5);
+    return face && lv_obj_get_child_cnt(lv_obj_get_child(face, 0)) == 7 ? face : nullptr;
+}
+
+// Reads the clock back from the segments lit in the accent colour.
+std::string clockText(unsigned accent) {
+    constexpr unsigned masks[10]{0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f};
+    auto* face = findClock();
+    assert(face);
+    std::string text;
+    for (int i = 0; i < 4; ++i) {
+        auto* digit = lv_obj_get_child(face, i);
+        unsigned mask = 0;
+        for (int s = 0; s < 7; ++s) {
+            if (lv_obj_get_style_bg_color(lv_obj_get_child(digit, s), 0).full == lv_color_hex(accent).full) mask |= 1u << s;
+        }
+        int value = -1;
+        for (int d = 0; d < 10; ++d) if (masks[d] == mask) value = d;
+        assert(value >= 0);
+        text += static_cast<char>('0' + value);
+        if (i == 1) text += ':';
+    }
+    return text;
+}
+
+std::string clockFor(unsigned minutes) {
+    char text[16];
+    std::snprintf(text, sizeof text, "%02u:%02u", minutes / 60, minutes % 60);
+    return text;
+}
+
 void checkProfileSelection(lv_obj_t* selected, lv_obj_t* other) {
     assert(hasLabel(selected, LV_SYMBOL_OK) && !hasLabel(other, LV_SYMBOL_OK));
     assert(lv_obj_get_style_bg_color(selected, 0).full == lv_obj_get_style_bg_color(other, 0).full);
@@ -125,138 +166,148 @@ int main(int argc, char* argv[]) {
     const std::string output = argv[1];
     const Readings sample{2340, 187, 2675, true, true};
 
+    constexpr unsigned defaultAccent = 0x72ded7;
+    const Inputs ready{true, 234, true, false, true, 0};
     ui.show(Page::home, cycle);
     ui.update(cycle, sample);
-    assert(hasLabel(lv_scr_act(), "27 °C") && hasLabel(lv_scr_act(), "19 %RH"));
+    tick();
     {
-        // Chamber air, small, in the card's top-left corner above the "Heater" caption.
-        tick();
-        auto* chamber = findLabel(lv_scr_act(), "23 °C");
-        const auto* caption = findLabel(lv_scr_act(), "Heater");
-        assert(chamber && lv_obj_get_style_text_font(chamber, 0) == &status_numbers_20);
-        assert(chamber->coords.y2 < caption->coords.y1 && chamber->coords.x1 < caption->coords.x1);
-    }
-    auto* nav = lv_obj_get_child(lv_scr_act(), 0);
-    for (unsigned i = 0; i < 3; ++i) {
-        auto* tab = lv_obj_get_child(nav, i);
-        assert(lv_obj_get_child_cnt(tab) == 1);
-        assert(lv_obj_get_style_text_font(lv_obj_get_child(tab, 0), 0) == &lv_font_montserrat_24);
-    }
-    {
-        // Output status icons: fan, heater, rear vent, bottom vent, in one row in the climate
-        // card's top-right corner above the captions, faint when idle.
-        auto* climate = lv_obj_get_parent(findLabel(lv_scr_act(), "Humidity"));
-        // The images, in order: the chamber's box, its trend arrow, then the six status icons.
-        lv_obj_t* images[8]{};
-        for (unsigned i = 0, found = 0; i < lv_obj_get_child_cnt(climate); ++i) {
-            auto* child = lv_obj_get_child(climate, static_cast<int>(i));
-            if (lv_obj_check_type(child, &lv_img_class)) images[found++] = child;
-        }
-        auto* box = images[0];
-        assert(images[7] && images[1] == lv_obj_get_child(climate, static_cast<int>(lv_obj_get_index(images[0]) + 2)));
-        lv_obj_t* const* icons = images + 2;
-        assert(box && box->coords.x2 < findLabel(lv_scr_act(), "23 °C")->coords.x1);
-        auto* fan = icons[0];
-        auto* heater = icons[1];
-        auto* spool = icons[2];
-        auto* rear = icons[3];
-        auto* bottom = icons[4];
-        auto* lid = icons[5];
-        assert(bottom);
-        ui.updateStatus({});
-        tick();
-        const auto& card = climate->coords;
-        const auto* caption = findLabel(lv_scr_act(), "Humidity");
-        for (unsigned i = 0; i < 6; ++i) {
-            assert(lv_obj_get_style_img_opa(icons[i], 0) == LV_OPA_40);
-            assert(icons[i]->coords.x2 < card.x2 - 8 && icons[i]->coords.y2 < caption->coords.y1);
-            if (i) assert(icons[i - 1]->coords.x2 < icons[i]->coords.x1);
-        }
-        const void* const closedRear = lv_img_get_src(rear);
-        const void* const rotationOff = lv_img_get_src(spool);
-        const void* const lidClosed = lv_img_get_src(lid);
-        // Each rotation setting has its own shape; the icon lights only while the spool turns.
-        OutputStatus interval;
-        interval.rotation = Rotation::interval;
-        ui.updateStatus(interval);
-        tick();
-        const void* const rotationInterval = lv_img_get_src(spool);
-        assert(rotationInterval != rotationOff && lv_obj_get_style_img_opa(spool, 0) == LV_OPA_40);
-        // An open lid swaps the picture and lights it.
-        interval.lidOpen = true;
-        ui.updateStatus(interval);
-        tick();
-        assert(lv_img_get_src(lid) != lidClosed && lv_obj_get_style_img_opa(lid, 0) == LV_OPA_COVER);
-        saveFrame(output, "home-lid-open");
-        OutputStatus running;
-        running.rotation = Rotation::continuous;
-        running.fan = running.heater = running.spool = true;
-        running.fanRpm = 2350;
-        running.ventOpen[0] = true;
-        ui.updateStatus(running);
-        tick();
-        assert(lv_obj_get_style_img_opa(spool, 0) == LV_OPA_COVER);
-        assert(lv_img_get_src(spool) != rotationOff && lv_img_get_src(spool) != rotationInterval);
-        assert(lv_img_get_src(lid) == lidClosed && lv_obj_get_style_img_opa(lid, 0) == LV_OPA_40);
-        assert(lv_obj_get_style_img_opa(fan, 0) == LV_OPA_COVER && lv_obj_get_style_img_opa(heater, 0) == LV_OPA_COVER);
-        assert(lv_obj_get_style_img_opa(rear, 0) == LV_OPA_COVER && lv_obj_get_style_img_opa(bottom, 0) == LV_OPA_40);
-        assert(lv_img_get_src(rear) != closedRear);
-        auto* rpm = findLabel(lv_scr_act(), "2350");
-        assert(rpm && rpm->coords.x2 < fan->coords.x1 && fan->coords.x1 - rpm->coords.x2 <= 8);
-        // Chamber trend: red up while warming, blue down while cooling, just after the
-        // temperature, and hidden while steady.
-        const auto* chamber = findLabel(lv_scr_act(), "23 °C");
-        lv_obj_t* trend = nullptr;
-        for (unsigned i = 0; i < lv_obj_get_child_cnt(climate); ++i) {
-            auto* child = lv_obj_get_child(climate, static_cast<int>(i));
-            if (lv_obj_check_type(child, &lv_img_class) && child->coords.y1 < chamber->coords.y2 &&
-                child->coords.x1 > chamber->coords.x1 && child->coords.x1 < card.x1 + 160) {
-                trend = child;
+        // Idle Home is only the filament grid: every built-in preset with its temperature.
+        assert(hasLabel(lv_scr_act(), "Choose a filament") && hasLabel(lv_scr_act(), "Dries for 8 h"));
+        assert(hasLabel(lv_scr_act(), "PLA") && hasLabel(lv_scr_act(), "PAHT-CF") && hasLabel(lv_scr_act(), "PVA"));
+        assert(hasLabel(lv_scr_act(), "55 °C") && hasLabel(lv_scr_act(), "45 °C"));
+        assert(!findClock() && !hasLabel(lv_scr_act(), "Stop") && !hasLabel(lv_scr_act(), LV_SYMBOL_SETTINGS));
+        unsigned tiles = 0;
+        for (unsigned i = 0; i < lv_obj_get_child_cnt(lv_scr_act()); ++i) {
+            auto* tile = lv_obj_get_child(lv_scr_act(), static_cast<int>(i));
+            if (!lv_obj_has_flag(tile, LV_OBJ_FLAG_CLICKABLE)) continue;
+            // Four columns, three rows; the name and temperature fit inside the tile.
+            const int column = static_cast<int>(tiles % 4), row = static_cast<int>(tiles / 4);
+            assert(tile->coords.x1 == 10 + column * 117 && tile->coords.y1 == 54 + row * 88);
+            assert(tile->coords.x2 < 480 - 8 && tile->coords.y2 < 320 - 8);
+            for (unsigned j = 0; j < lv_obj_get_child_cnt(tile); ++j) {
+                const auto& label = lv_obj_get_child(tile, static_cast<int>(j))->coords;
+                assert(label.x1 >= tile->coords.x1 + 4 && label.x2 <= tile->coords.x2 - 4);
+                assert(label.y1 >= tile->coords.y1 + 4 && label.y2 <= tile->coords.y2 - 4);
             }
+            ++tiles;
         }
-        assert(trend && lv_obj_has_flag(trend, LV_OBJ_FLAG_HIDDEN));
-        running.chamberTrend = 1;
-        ui.updateStatus(running);
+        assert(tiles == presetCount);
+        for (unsigned i = 0; i < presetCount; ++i) {
+            tap(ui, 10 + static_cast<int>(i % 4) * 117 + 54, 54 + static_cast<int>(i / 4) * 88 + 40,
+                static_cast<Action>(static_cast<unsigned>(Action::presetBase) + i));
+        }
+        tap(ui, 120, 27, Action::none);
+        saveFrame(output, "home");
+        // Nothing moves while idle.
+        pixelsFlushed = flushWindows = 0;
+        ui.update(cycle, sample);
+        for (int i = 0; i < 5; ++i) tick();
+        assert(pixelsFlushed == 0 && flushWindows == 0);
+        cycle.settings.fahrenheit = true;
+        ui.show(Page::home, cycle);
+        assert(hasLabel(lv_scr_act(), "131 °F") && hasLabel(lv_scr_act(), "113 °F"));
+        cycle.settings.fahrenheit = false;
+    }
+    {
+        // A cycle turns Home into the drying screen: spool, time left and Stop.
+        Cycle drying;
+        drying.selectProfile(1);
+        assert(drying.start(0, ready) == StartResult::started);
+        ui.update(drying, sample); // Home follows the cycle without a new show().
         tick();
-        assert(!lv_obj_has_flag(trend, LV_OBJ_FLAG_HIDDEN));
-        assert(trend->coords.x1 > chamber->coords.x2 && trend->coords.x1 - chamber->coords.x2 <= 6);
-        const void* const up = lv_img_get_src(trend);
-        saveFrame(output, "home-status");
-        running.chamberTrend = -1;
-        ui.updateStatus(running);
-        tick();
-        assert(!lv_obj_has_flag(trend, LV_OBJ_FLAG_HIDDEN) && lv_img_get_src(trend) != up);
-        saveFrame(output, "home-cooling");
+        assert(!hasLabel(lv_scr_act(), "Choose a filament"));
+        assert(hasLabel(lv_scr_act(), "PETG") && hasLabel(lv_scr_act(), "65 °C") && hasLabel(lv_scr_act(), "remaining"));
+        assert(clockText(defaultAccent) == "08:00");
+        assert(!hasLabel(lv_scr_act(), LV_SYMBOL_PLAY));
+        tap(ui, 366, 269, Action::stop);
+        tap(ui, 124, 172, Action::none);
+        // The droplets and the blinking colon redraw only small areas.
+        for (int i = 0; i < 30; ++i) tick();
+        for (int i = 0; i < 10; ++i) {
+            pixelsFlushed = flushWindows = 0;
+            tick();
+            assert(pixelsFlushed > 0 && pixelsFlushed < width * height / 16);
+        }
+        // The spool's marks turn only while the spool motor turns.
+        auto* rotor = findParentOf(lv_scr_act(), 9);
+        assert(rotor);
+        auto* mark = lv_obj_get_child(rotor, 0);
+        const auto before = mark->coords;
+        for (int i = 0; i < 5; ++i) tick();
+        assert(mark->coords.x1 == before.x1 && mark->coords.y1 == before.y1);
+        OutputStatus turning;
+        turning.spool = true;
+        ui.updateStatus(turning);
+        for (int i = 0; i < 5; ++i) tick();
+        assert(mark->coords.x1 != before.x1 || mark->coords.y1 != before.y1);
         ui.updateStatus({});
         tick();
-        assert(!hasLabel(lv_scr_act(), "2350") && lv_img_get_src(rear) == closedRear);
+        const auto stopped = mark->coords;
+        for (int i = 0; i < 5; ++i) tick();
+        assert(mark->coords.x1 == stopped.x1 && mark->coords.y1 == stopped.y1);
+        // Turning again resumes from where it stopped.
+        ui.updateStatus(turning);
+        tick();
+        assert(std::abs(mark->coords.x1 - stopped.x1) <= 3 && std::abs(mark->coords.y1 - stopped.y1) <= 3);
+        ui.updateStatus({});
+        // The clock counts down whole minutes, rounding up.
+        auto heated = ready;
+        heated.thermistorTenths = 650;
+        heated.chamberTenths = heated.filteredChamberTenths = 645;
+        drying.update(83 * 60 * 1000 + 30 * 1000, heated);
+        ui.update(drying, sample);
+        const auto left = (drying.seconds() + 59) / 60;
+        assert(left < 8 * 60 && clockText(defaultAccent) == clockFor(left));
+        std::printf("Drying clock shows %s after 83.5 minutes.\n", clockText(defaultAccent).c_str());
+        saveFrame(output, "drying-running");
+        // Paused, after a fault has been acknowledged: Resume and Stop, nothing moving.
+        drying.pause(83 * 60 * 1000 + 31 * 1000);
+        ui.update(drying, sample);
+        tick();
+        assert(hasLabel(lv_scr_act(), "Paused") && hasLabel(lv_scr_act(), LV_SYMBOL_PLAY) &&
+               hasLabel(lv_scr_act(), LV_SYMBOL_STOP) && !hasLabel(lv_scr_act(), "remaining"));
+        assert(clockText(defaultAccent) == clockFor(left));
+        tap(ui, 313, 269, Action::resume);
+        tap(ui, 419, 269, Action::stop);
+        for (int i = 0; i < 2; ++i) tick();
+        pixelsFlushed = flushWindows = 0;
+        ui.update(drying, sample);
+        for (int i = 0; i < 40; ++i) tick();
+        assert(pixelsFlushed == 0 && flushWindows == 0);
+        saveFrame(output, "drying-paused");
+        // Stopped: back to the grid.
+        drying.stop();
+        ui.update(drying, sample);
+        assert(hasLabel(lv_scr_act(), "Choose a filament") && !findClock());
+        // Non-stop drying counts up instead.
+        Cycle endless;
+        endless.setNonStop(true);
+        assert(endless.start(0, ready) == StartResult::started);
+        endless.update(100 * 3600000 + 61000, heated);
+        ui.show(Page::home, endless);
+        ui.update(endless, sample);
+        assert(hasLabel(lv_scr_act(), "elapsed") && clockText(defaultAccent) == "99:59");
     }
-    saveFrame(output, "home");
-    pixelsFlushed = flushWindows = 0;
-    ui.update(cycle, sample);
-    tick();
-    assert(pixelsFlushed == 0 && flushWindows == 0);
-    auto changed = sample;
-    lv_tick_inc(1000);
-    changed.thermistorHundredths += 100;
-    changed.thermistorAt = lv_tick_get();
-    ui.update(cycle, changed);
-    tick();
-    assert(hasLabel(lv_scr_act(), "28 °C"));
-    assert(pixelsFlushed > 0 && pixelsFlushed < width * height / 16 && flushWindows > 0);
-    std::printf("Single heater reading update flushed %u of %u pixels.\n", pixelsFlushed, width * height);
-    tap(ui, 40, 165, Action::options);
-    tap(ui, 315, 269, Action::start);
-    tap(ui, 203, 97, Action::chamber);
-    tap(ui, 195, 184, Action::editTemperature);
-    tap(ui, 390, 184, Action::editCustom);
+    {
+        // Options and Settings keep their navigation rail, though nothing leads there.
+        ui.show(Page::settings, cycle);
+        ui.update(cycle, sample);
+        tick();
+        auto* nav = lv_obj_get_child(lv_scr_act(), 0);
+        for (unsigned i = 0; i < 3; ++i) {
+            auto* tab = lv_obj_get_child(nav, i);
+            assert(lv_obj_get_child_cnt(tab) == 1);
+            assert(lv_obj_get_style_text_font(lv_obj_get_child(tab, 0), 0) == &lv_font_montserrat_24);
+        }
+    }
 
     pixelsFlushed = flushWindows = 0;
     ui.show(Page::options, cycle);
     ui.update(cycle, sample);
     tick();
     assert(pixelsFlushed > 0 && pixelsFlushed < width * height);
-    std::printf("Home to Options flushed %u of %u pixels.\n", pixelsFlushed, width * height);
+    std::printf("Settings to Options flushed %u of %u pixels.\n", pixelsFlushed, width * height);
     pixelsFlushed = flushWindows = 0;
     ui.show(Page::options, cycle);
     ui.update(cycle, sample);
@@ -305,25 +356,9 @@ int main(int argc, char* argv[]) {
     swipe(240, 155, 205, 0);
     assert(ui.takeAction() == Action::manualFan && ui.sliderValue() == 100);
 
-    const Inputs ready{true, 234, true, false, true, 0};
+    // Options while paused and running, for the code kept behind the hidden rail.
     assert(cycle.start(0, ready) == StartResult::started);
-    ui.show(Page::home, cycle);
-    ui.update(cycle, sample);
-    tick();
-    assert(!hasLabel(lv_scr_act(), "Air 23.4 °C  |  0 min warm"));
-    saveFrame(output, "running");
-    tap(ui, 329, 269, Action::pause);
-    tap(ui, 428, 196, Action::none);
-    tap(ui, 424, 269, Action::stop);
     cycle.pause(800);
-    pixelsFlushed = flushWindows = 0;
-    ui.show(Page::home, cycle);
-    ui.update(cycle, sample);
-    tick();
-    assert(!hasLabel(lv_scr_act(), "Paused") && hasLabel(lv_scr_act(), LV_SYMBOL_PLAY));
-    assert(pixelsFlushed > 0 && pixelsFlushed < width * height);
-    std::printf("Pausing on Home flushed %u of %u pixels.\n", pixelsFlushed, width * height);
-    tap(ui, 329, 269, Action::resume);
     ui.show(Page::options, cycle);
     tick();
     assert(!hasLabel(lv_scr_act(), "Pause to change options"));
@@ -357,84 +392,6 @@ int main(int argc, char* argv[]) {
     assert(hasLabel(lv_scr_act(), "Close the lid before starting."));
     tap(ui, 352, 248, Action::confirm);
 
-    Cycle longCycle;
-    longCycle.selectCustom(55, 720);
-    auto heaterInputs = ready;
-    heaterInputs.thermistorTenths = 530;
-    assert(longCycle.start(0, heaterInputs) == StartResult::started);
-    ui.show(Page::home, longCycle);
-    const auto expectHeater = [](const char* value) {
-        auto* content = lv_obj_get_child(lv_scr_act(), -1);
-        assert(hasLabel(lv_obj_get_child(content, 0), value));
-    };
-    auto heater = sample;
-    const auto updateHeater = [&](std::uint32_t elapsed, int hundredths, bool valid = true) {
-        lv_tick_inc(elapsed);
-        heater.thermistorHundredths = hundredths;
-        heater.thermistorValid = valid;
-        heater.thermistorAt = lv_tick_get();
-        ui.update(longCycle, heater);
-    };
-    updateHeater(200, -1500, false);
-    expectHeater("--");
-    updateHeater(200, 5300);
-    expectHeater("55 °C");
-    for (unsigned i = 0; i < 10; ++i) {
-        updateHeater(200, i % 2 ? 5300 : 5900);
-        expectHeater("55 °C");
-    }
-    updateHeater(1000, 5100);
-    expectHeater("54 °C");
-    updateHeater(1000, 5101);
-    expectHeater("55 °C");
-    updateHeater(1000, 5901);
-    expectHeater("56 °C");
-    longCycle.settings.fahrenheit = true;
-    ui.show(Page::home, longCycle);
-    ui.update(longCycle, heater);
-    expectHeater("133 °F");
-    longCycle.settings.fahrenheit = false;
-    ui.show(Page::home, longCycle);
-
-    for (const int temp : {7500, 3500}) {
-        const bool rising = temp == 7500;
-        for (unsigned i = 0; i < 4; ++i) {
-            updateHeater(200, temp);
-            expectHeater(rising ? "56 °C" : "57 °C");
-        }
-        lv_tick_inc(199);
-        ui.update(longCycle, heater);
-        expectHeater(rising ? "56 °C" : "57 °C");
-        updateHeater(1, temp);
-        expectHeater(rising ? "57 °C" : "56 °C");
-    }
-
-    longCycle.pause(1000);
-    ui.show(Page::home, longCycle);
-    updateHeater(3000, 5900);
-    expectHeater("59 °C");
-    longCycle.stop();
-    ui.show(Page::home, longCycle);
-    updateHeater(1000, 5800);
-    expectHeater("58 °C");
-    updateHeater(200, -1500, false);
-    expectHeater("--");
-    updateHeater(200, 5150);
-    expectHeater("52 °C");
-
-    longCycle.settings.fahrenheit = true;
-    ui.show(Page::home, longCycle);
-    updateHeater(200, -1500, false);
-    expectHeater("--");
-    updateHeater(200, 2972); // 85.496 °F rounds to 85 °F.
-    expectHeater("85 °F");
-    longCycle.settings.fahrenheit = false;
-    assert(longCycle.start(2000, heaterInputs) == StartResult::started);
-    longCycle.update(61000, heaterInputs);
-    ui.show(Page::home, longCycle);
-    ui.update(longCycle, heater);
-    tick();
-    assert(!hasLabel(lv_scr_act(), "+30 min"));
 
     ui.show(Page::presets, cycle);
     tick();
@@ -598,6 +555,17 @@ int main(int argc, char* argv[]) {
         ui.show(Page::home, cycle);
         ui.update(cycle, sample);
         saveFrame(output, (name + "-home").c_str());
+        Cycle themed;
+        themed.settings.theme = theme;
+        themed.selectProfile(3);
+        assert(themed.start(0, ready) == StartResult::started);
+        ui.update(themed, sample);
+        OutputStatus turning;
+        turning.spool = true;
+        ui.updateStatus(turning);
+        for (int i = 0; i < 40; ++i) tick();
+        assert(clockText(theme == 1 ? 0xffb22e : 0x4fd8a0) == "08:00");
+        saveFrame(output, (name + "-drying").c_str());
         ui.show(Page::settings, cycle);
         saveFrame(output, (name + "-settings").c_str());
     }
@@ -676,7 +644,7 @@ int main(int argc, char* argv[]) {
     saveFrame(output, "spool-rotation-200");
     ui.show(Page::home, experiment);
     ui.update(experiment, sample);
-    assert(hasLabel(lv_scr_act(), "Non-stop") && hasLabel(lv_scr_act(), "Until stopped"));
+    assert(hasLabel(lv_scr_act(), "Choose a filament"));
     ui.show(Page::start, experiment);
     assert(hasLabel(lv_scr_act(), "Start non-stop drying?"));
     if (experiment.settings.rotation != Rotation::off) {
@@ -693,7 +661,7 @@ int main(int argc, char* argv[]) {
     experiment.update(100 * 3600000 + 61000, heated);
     ui.show(Page::home, experiment);
     ui.update(experiment, sample);
-    assert(hasLabel(lv_scr_act(), "Non-stop") && hasLabel(lv_scr_act(), "100:01"));
+    assert(hasLabel(lv_scr_act(), "elapsed") && clockText(defaultAccent) == "99:59");
     saveFrame(output, "nonstop-active");
     ui.show(Page::chamber, experiment);
     ui.update(experiment, sample);
@@ -706,7 +674,7 @@ int main(int argc, char* argv[]) {
     ui.show(Page::chamber, cycle);
     ui.update(cycle, sample);
     assert(hasLabel(lv_scr_act(), "74.1 °F") && hasLabel(lv_scr_act(), "80.2 °F"));
-    changed = sample;
+    auto changed = sample;
     changed.chamberHundredths += 150;
     ui.update(cycle, changed);
     assert(hasLabel(lv_scr_act(), "74.1 °F"));
@@ -862,14 +830,12 @@ int main(int argc, char* argv[]) {
     tick();
     assert(hasLabel(lv_scr_act(), "10 / 10"));
     tap(ui, 326, 33, Action::previousLog);
+    // The finished notice has only Done; the graph is no longer offered.
     ui.show(Page::finished, cycle, context);
     tick();
-    tap(ui, 145, 231, Action::graph);
-    ui.show(Page::home, cycle, context);
-    tick();
-    auto* graphButton = lv_obj_get_parent(findLabel(lv_scr_act(), "Graph"));
-    tap(ui, (graphButton->coords.x1 + graphButton->coords.x2) / 2,
-        (graphButton->coords.y1 + graphButton->coords.y2) / 2, Action::graph);
+    assert(hasLabel(lv_scr_act(), "Cycle finished") && !hasLabel(lv_scr_act(), "Drying graph"));
+    tap(ui, 145, 231, Action::none);
+    tap(ui, 347, 231, Action::confirm);
     ui.show(Page::graph, cycle, context);
     saveFrame(output, "graph");
     ui.show(Page::sound, cycle, context);
@@ -915,25 +881,26 @@ int main(int argc, char* argv[]) {
 
     assert(example.saveProfile(0, {"PETG-CF", 65, 360, 20, 120}));
     assert(example.start(0, ready) == StartResult::started);
-    auto drying = ready;
-    drying.chamberTenths = drying.filteredChamberTenths = 645;
-    drying.thermistorTenths = 650;
-    drying.humidityTenths = 260;
-    example.update(42 * 60 * 1000, drying);
-    Ui dryingPreview;
-    dryingPreview.show(Page::home, example);
-    dryingPreview.update(example, {6450, 260, 6500, true, true, lv_tick_get()});
     {
+        // The drying screen as it looks 42 minutes into PETG, with the spool turning.
+        Cycle preview;
+        preview.selectProfile(1);
+        assert(preview.start(0, ready) == StartResult::started);
+        auto drying = ready;
+        drying.chamberTenths = drying.filteredChamberTenths = 645;
+        drying.thermistorTenths = 650;
+        drying.humidityTenths = 260;
+        preview.update(42 * 60 * 1000, drying);
+        Ui dryingPreview;
+        dryingPreview.show(Page::home, preview);
+        dryingPreview.update(preview, {6450, 260, 6500, true, true, lv_tick_get()});
         OutputStatus status;
-        status.fan = status.heater = status.spool = status.ventOpen[0] = status.ventOpen[1] = true;
-        status.rotation = Rotation::continuous;
-        status.fanRpm = 2350;
-        status.chamberTrend = 1;
+        status.spool = status.heater = status.fan = true;
         dryingPreview.updateStatus(status);
+        for (int i = 0; i < 45; ++i) tick();
+        assert(hasLabel(lv_scr_act(), "PETG") && clockText(defaultAccent) == clockFor((preview.seconds() + 59) / 60));
+        saveFrame(output, "home-drying");
     }
-    assert(hasLabel(lv_scr_act(), "65 °C") && hasLabel(lv_scr_act(), "26 %RH"));
-    saveFrame(output, "home-drying");
-
     lv_mem_monitor_t memory{};
     lv_mem_monitor(&memory);
     assert(memory.max_used < 24 * 1024);

@@ -77,12 +77,10 @@ class Ui {
 public:
     void show(Page page, const Cycle& cycle, const UiContext& context = {});
     void update(const Cycle& cycle, const Readings& values);
-    // Lights the fan, heater and vent icons on Home; does nothing on other pages.
+    // Turns the spool on the drying screen while the spool motor turns; does nothing elsewhere.
     void updateStatus(const OutputStatus& status);
     // The start confirmation asks to close the lid only while it is open.
     void updateLid(bool open);
-    // Keeps the chamber trend arrow just after the chamber temperature, whatever its width.
-    void placeChamberTrend();
     void updateCustom(const Filament& draft, bool fahrenheit);
     void updateTest(const SelfTest& test);
     void updateManual(const ManualControl& manual);
@@ -100,8 +98,8 @@ public:
 private:
     friend struct ScreenBuilder;
     static void clicked(lv_event_t* event);
-    void updateHomeAction(const Cycle& cycle);
     void selectTab(Action action);
+    void updateClock(const Cycle& cycle);
     lv_coord_t* savedScroll();
 
     Action action_ = Action::none;
@@ -109,35 +107,22 @@ private:
     lv_obj_t* content_ = nullptr;
     lv_obj_t* tabs_[3]{};
     Action selectedTab_ = Action::none;
-    lv_obj_t* homeAction_ = nullptr;
-    bool homeHasCycle_ = false;
-    bool homeNonStop_ = false;
-    bool homeFahrenheit_ = false;
-    unsigned homeProfile_ = 0;
-    unsigned homeTarget_ = 0;
+    // Home is the filament grid while idle (0), the drying screen while running (1) or paused (2).
+    int homeState_ = -1;
+    lv_obj_t* digits_[4]{};    // The drying screen's clock: HH:MM in seven-segment digits.
+    lv_obj_t* colon_ = nullptr;
+    unsigned clockShown_ = 0;
+    lv_obj_t* spoolRotor_ = nullptr; // Parent of the spool's turning marks.
+    bool spoolTurning_ = false;
     bool optionsEditable_ = false;
     bool optionsRunning_ = false;
     bool readingsCached_ = false;
     Readings displayed_{};
-    HomeTemperature homeTemperature_;
-    int displayedHomeTemperature_ = 0;
-    HomeHumidity homeHumidity_;
-    int displayedHomeHumidity_ = -1;
     bool displayedFahrenheit_ = false;
     lv_obj_t* chamber_ = nullptr;
     lv_obj_t* humidity_ = nullptr;
-    lv_obj_t* homeChamber_ = nullptr; // Chamber air, top-left of the climate card.
-    lv_obj_t* statusFan_ = nullptr;
-    lv_obj_t* statusRpm_ = nullptr;
-    lv_obj_t* statusHeater_ = nullptr;
-    lv_obj_t* statusSpool_ = nullptr;
-    lv_obj_t* statusLid_ = nullptr;
     lv_obj_t* startLidNote_ = nullptr; // The start confirmation's amber note.
     bool startSecure_ = false;         // That note also asks to secure the filament.
-    lv_obj_t* statusVent_[2]{};
-    lv_obj_t* chamberTrend_ = nullptr; // Arrow after the chamber temperature.
-    OutputStatus status_;
-    bool statusShown_ = false;
     lv_obj_t* thermistor_ = nullptr;
     lv_obj_t* time_ = nullptr;
     lv_obj_t* progress_ = nullptr;

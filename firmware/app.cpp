@@ -606,6 +606,22 @@ private:
         if (trigger != StartTrigger::lidClosed) heatMonitor_.reset();
     }
 
+    // A tap on a filament in the Home grid: that preset's temperature and time, the default spool
+    // rotation, and start. There are no options to change in this build.
+    void startPreset(unsigned profile, std::uint32_t now, const Inputs& inputs) {
+        if (cycle_.phase() != Phase::idle || cycle_.nonStop() || profile >= presetCount) return;
+        cycle_.selectProfile(profile);
+        if (cycle_.settings.profile != profile) return;
+        const Settings defaults{};
+        cycle_.settings.rotation = defaults.rotation;
+        cycle_.settings.rotationRuns = defaults.rotationRuns;
+        cycle_.settings.rotationSpeed = defaults.rotationSpeed;
+        // Kept if the start is refused, say for an open lid; a successful start saves it anyway.
+        checkpoint_ = true;
+        reminderSkipped_ = false;
+        start(now, inputs);
+    }
+
     void showFinished(std::uint32_t now) {
         checkpoint_ = true;
         go(Page::finished);
@@ -703,8 +719,9 @@ private:
         case Page::profileName: go(profileNameReturn_); break;
         case Page::profileLimit: go(Page::presets); break;
         case Page::profileProgram: go(Page::presets); break;
-        case Page::spoolRotation:
-        case Page::fanControl: go(Page::options); break;
+        case Page::spoolRotation: go(Page::options); break;
+        // Reached only from the P03 fault, to cool the heater.
+        case Page::fanControl: go(Page::home); break;
         case Page::deleteProfile: go(Page::profileName); break;
         case Page::unlock: go(Page::temperatureLimit); break;
         case Page::temperatureLimit:
@@ -934,6 +951,10 @@ private:
         const auto edit = static_cast<unsigned>(Action::profileEditBase);
         const auto test = static_cast<unsigned>(Action::testBase);
         if (index >= first && index - first < firstSavedProfile + savedProfileCount) {
+            if (page_ == Page::home) {
+                startPreset(index - first, now, inputs);
+                return;
+            }
             if (page_ != Page::presets) return;
             if (choosingPowerOn_) {
                 changePowerOnProfile(index - first);
@@ -1067,7 +1088,10 @@ private:
                 start(now, inputs);
             }
             break;
-        case Action::stop: go(Page::stop); break;
+        // Stop ends the cycle at once and returns to the filament grid.
+        case Action::stop:
+            if (page_ == Page::home) stop(now);
+            break;
         case Action::confirm: confirm(now, inputs); break;
         case Action::units: go(Page::units); break;
         case Action::celsius:
