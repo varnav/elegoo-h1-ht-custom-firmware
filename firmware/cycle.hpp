@@ -13,12 +13,13 @@ struct Preset {
     unsigned hours;
 };
 
-// Temperatures are the H1 HT's own presets. ELEGOO's H1 HT FAQ gives every preset 8 h, but its
+// Temperatures are the H1 HT's own presets, except ASA: 70 °C from ELEGOO's FDM filament drying guide
+// (70 ± 5 °C), where the H1 HT preset uses 80 °C. ELEGOO's H1 HT FAQ gives every preset 8 h, but its
 // FDM filament drying guide (wiki.elegoo.com) gives per-material times; ranges use the middle:
 // PLA 6 h; PETG 8-10 h; TPU 6-10 h; ABS 4-6 h; ASA 4-8 h; PC 6-12 h. ELEGOO's PAHT-CF filament
 // page says 8 h. PET, PP, PA and PVA have no ELEGOO filament figure and keep the 8 h preset.
 inline constexpr Preset presets[]{
-    {"PLA", 55, 6}, {"PETG", 65, 9}, {"TPU", 70, 8}, {"ABS", 70, 5}, {"ASA", 80, 6}, {"PET", 80, 8},
+    {"PLA", 55, 6}, {"PETG", 65, 9}, {"TPU", 70, 8}, {"ABS", 70, 5}, {"ASA", 70, 6}, {"PET", 80, 8},
     {"PP", 80, 8}, {"PC", 80, 9}, {"PA", 80, 8}, {"PAHT-CF", 80, 8}, {"PVA (80°C)", 80, 8}, {"PVA (45°C)", 45, 8},
 };
 inline constexpr unsigned presetCount = sizeof presets / sizeof presets[0];

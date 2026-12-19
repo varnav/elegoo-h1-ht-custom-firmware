@@ -22,7 +22,7 @@ std::array<std::uint32_t, 2 * pageWords> flash;
 int writesBeforeFailure = -1;
 
 void testPresets() {
-    constexpr int expected[]{55, 65, 70, 70, 80, 80, 80, 80, 80, 80, 80, 45};
+    constexpr int expected[]{55, 65, 70, 70, 70, 80, 80, 80, 80, 80, 80, 45};
     constexpr unsigned hours[]{6, 9, 8, 5, 6, 8, 8, 9, 8, 8, 8, 8};
     static_assert(sizeof expected / sizeof expected[0] == presetCount);
     static_assert(sizeof hours / sizeof hours[0] == presetCount && shortestPresetSeconds == 5 * 3600);
