@@ -65,8 +65,8 @@ struct DryingProgram {
 enum class Rotation { off, interval, continuous };
 inline constexpr unsigned minRotationSpeed = 50;
 inline constexpr unsigned maxRotationSpeed = 100;
-// 0 is the default look, 1 the amber theme. Two bits are stored.
-inline constexpr unsigned themeCount = 2;
+// 0 is the default look, 1 the amber theme, 2 jade. Two bits are stored.
+inline constexpr unsigned themeCount = 3;
 inline constexpr unsigned extendedRotationSpeed = 200;
 inline constexpr unsigned rotationSpeedStep = 25;
 inline constexpr unsigned defaultRotationRuns = 2;

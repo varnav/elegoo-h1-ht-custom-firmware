@@ -1198,6 +1198,33 @@ void testHomeTemperature() {
     assert(wrap.update(start + 1000u, start + 1000u, 7500, 55, false, true) == 5600);
 }
 
+void testHomeHumidity() {
+    // The first reading shows at once, rounded to a whole percent.
+    HomeHumidity edge;
+    assert(edge.update(0, 234, true) == 23);
+    // Samples jumping across the 23.5 % rounding edge, checked at a fast loop rate, never flip it.
+    for (std::uint32_t now = 10; now <= 60000; now += 10) {
+        assert(edge.update(now, now / 200 % 2 ? 238 : 232, true) == 23);
+    }
+
+    // A real change follows within seconds and settles on the new value.
+    HomeHumidity drop;
+    assert(drop.update(0, 300, true) == 30);
+    assert(drop.update(200, 200, true) == 30);
+    assert(drop.update(400, 200, true) == 30);
+    int shown = 30;
+    for (std::uint32_t now = 600; now <= 3000; now += 200) shown = drop.update(now, 200, true);
+    assert(shown < 30 && shown > 20);
+    for (std::uint32_t now = 3200; now <= 60000; now += 200) shown = drop.update(now, 200, true);
+    assert(shown == 20);
+
+    // Invalid readings blank it; the next valid reading shows at once. Tick wrap is harmless.
+    assert(drop.update(60200, 200, false) == -1);
+    constexpr std::uint32_t start = UINT32_MAX - 299u;
+    assert(drop.update(start, 455, true) == 46);
+    assert(drop.update(start + 400u, 455, true) == 46);
+}
+
 void testManualControl() {
     ManualControl manual;
     assert(!manual.active() && !manual.outputs().fan && !manual.outputs().motor);
@@ -1446,6 +1473,7 @@ int main() {
     testSaveCurrentProfile();
     testProfilesAndFaultHistory();
     testHomeTemperature();
+    testHomeHumidity();
     testService();
     testManualControl();
     std::puts("Cycle, chamber sampling, interlocks, power loss and two-page journal passed.");

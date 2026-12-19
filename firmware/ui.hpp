@@ -29,7 +29,7 @@ enum class Action : unsigned {
     fastRotation, nonStop,
     manualControl, spoolReverse, spoolStop, spoolForward, manualSpeed,
     exhaustOpen, exhaustClose, inletOpen, inletClose, manualFanOn, manualFanOff, manualFanSpeed,
-    manualFanPage, manualSpoolPage, manualVentsPage, themeDefault, themeAmber
+    manualFanPage, manualSpoolPage, manualVentsPage, themeDefault, themeAmber, themeJade
 };
 
 struct Readings {
@@ -121,6 +121,8 @@ private:
     Readings displayed_{};
     HomeTemperature homeTemperature_;
     int displayedHomeTemperature_ = 0;
+    HomeHumidity homeHumidity_;
+    int displayedHomeHumidity_ = -1;
     bool displayedFahrenheit_ = false;
     lv_obj_t* chamber_ = nullptr;
     lv_obj_t* humidity_ = nullptr;

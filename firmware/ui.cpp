@@ -5,6 +5,8 @@
 
 #include "icons/status_icons.hpp"
 
+// Digits, space, minus, degree sign, C and F at 20 px, from fonts/generate.sh.
+extern "C" const lv_font_t status_numbers_20;
 
 namespace h1::cold {
 namespace {
@@ -19,9 +21,14 @@ constexpr Palette palettes[]{
     // Default: blue-grey with a teal accent.
     {0x112033, 0x182b42, 0x223952, 0x314c65, 0x395a77, 0x72ded7, 0x90eee9, 0xf3f8ff, 0xb7cbdf, 0xffce83, 0x50bf91,
      0x67422f, 0xffba79, 0x28546b, 0x9ce9ff, {0x72ded7, 0xffba79, 0x91b5ff}},
-    // Amber: warm sodium street-lamp yellow on dark brown.
-    {0x140c02, 0x1d1205, 0x2a1a07, 0x3d270b, 0x553810, 0xffb22e, 0xffcc6e, 0xffe8c2, 0xd1a868, 0xff7a3c, 0xe09a1a,
-     0x5c2a0e, 0xff8a4a, 0x3e2d0c, 0xffd98a, {0xffb22e, 0xff6a3d, 0xfff0c8}},
+    // Amber: warm sodium street-lamp yellow on dark warm grey. The surfaces are muted rather
+    // than saturated brown, and step apart like the default's, so cards and buttons stay
+    // distinct; labels are a warm grey and warnings coral, not more yellow.
+    {0x0c0905, 0x19130c, 0x342a1d, 0x544433, 0x665340, 0xffb22e, 0xffcc6e, 0xfff1dc, 0xd2c1a5, 0xff6b5a, 0xe09a1a,
+     0x5c2c14, 0xff9a5c, 0x3d3622, 0xffd98a, {0xffb22e, 0xff6b5a, 0xf2e6d0}},
+    // Jade: green accent on dark green-grey, with warm warnings.
+    {0x08110e, 0x111d19, 0x22352e, 0x3b544a, 0x486358, 0x4fd8a0, 0x7ee8bd, 0xeefaf4, 0xb0c9be, 0xffc46b, 0x3fbf8a,
+     0x5a3a2a, 0xffa27a, 0x1f4747, 0x8ef0e0, {0x4fd8a0, 0xffa27a, 0x9ab8ff}},
 };
 static_assert(sizeof palettes / sizeof *palettes == themeCount);
 
@@ -271,11 +278,15 @@ struct ScreenBuilder {
         return text(box, "--", 57, 37, &lv_font_montserrat_16);
     }
 
+    // The status row's centre line, and the top of its numbers centred on it.
+    static constexpr int statusRowY = 20;
+    static constexpr int statusTextY = statusRowY - 15 / 2; // status_numbers_20's line height is 15.
+
     lv_obj_t* statusIcon(lv_obj_t* parent, const lv_img_dsc_t& image, int x) {
         auto* icon = lv_img_create(parent);
         lv_img_set_src(icon, &image);
         // Centre every icon on one row, whatever its height.
-        lv_obj_set_pos(icon, static_cast<lv_coord_t>(x), static_cast<lv_coord_t>(18 - image.header.h / 2));
+        lv_obj_set_pos(icon, static_cast<lv_coord_t>(x), static_cast<lv_coord_t>(statusRowY - image.header.h / 2));
         // Faint and muted, as for an idle output, until the first status update colours it.
         lv_obj_set_style_img_recolor(icon, lv_color_hex(muted), 0);
         lv_obj_set_style_img_recolor_opa(icon, LV_OPA_COVER, 0);
@@ -287,16 +298,27 @@ struct ScreenBuilder {
     // top-right corner. The speed is right-aligned against the fan icon, so the row stays compact
     // while it is off.
     void statusIcons(lv_obj_t* climate) {
-        ui.statusRpm_ = text(climate, "", 168, 9, &lv_font_montserrat_16, accent, 54);
+        // 5 px apart, ending 16 px from the card's right edge. The variants of each icon (open,
+        // closed, rotation modes) share one size.
+        const lv_img_dsc_t* row[]{&fanImage, &heaterImage, &rotationImages[0], &ventImages[0][0],
+                                  &ventImages[1][0], &lidImages[0]};
+        constexpr int gap = 5;
+        int x = 358 + gap;
+        for (const auto* image : row) x -= static_cast<int>(image->header.w) + gap;
+        constexpr int rpmWidth = 64;
+        ui.statusRpm_ = text(climate, "", x - gap - rpmWidth, statusTextY, &status_numbers_20, accent, rpmWidth);
         lv_obj_set_style_text_align(ui.statusRpm_, LV_TEXT_ALIGN_RIGHT, 0);
-        // 5 px between icons, ending 16 px from the card's right edge.
-        ui.statusFan_ = statusIcon(climate, fanImage, 228);
-        ui.statusHeater_ = statusIcon(climate, heaterImage, 252);
-        ui.statusSpool_ = statusIcon(climate, rotationImages[0], 271);
-        for (unsigned i = 0; i < 2; ++i) {
-            ui.statusVent_[i] = statusIcon(climate, ventImages[i][0], static_cast<int>(294 + 23 * i));
+        lv_obj_t* icons[6];
+        for (unsigned i = 0; i < 6; ++i) {
+            icons[i] = statusIcon(climate, *row[i], x);
+            x += static_cast<int>(row[i]->header.w) + gap;
         }
-        ui.statusLid_ = statusIcon(climate, lidImages[0], 340);
+        ui.statusFan_ = icons[0];
+        ui.statusHeater_ = icons[1];
+        ui.statusSpool_ = icons[2];
+        ui.statusVent_[0] = icons[3];
+        ui.statusVent_[1] = icons[4];
+        ui.statusLid_ = icons[5];
     }
 
     void home() {
@@ -307,17 +329,17 @@ struct ScreenBuilder {
         ui.homeTarget_ = cycle.settings.targetCelsius();
         auto* climate = panel(root, {10, 10, 374, 124}, card, 16);
         bind(climate, Action::chamber);
-        // The readings sit 10 px lower than before, under the status row.
-        badge(climate, 12, 51, Icon::thermometer, palette->hotBase, palette->hotGlyph);
-        badge(climate, 201, 51, Icon::drop, palette->wetBase, palette->wetGlyph);
-        text(climate, "Heater", 62, 44, &lv_font_montserrat_14, muted);
-        text(climate, "Humidity", 251, 44, &lv_font_montserrat_14, muted);
-        ui.chamber_ = text(climate, "--", 62, 64, &lv_font_montserrat_24);
-        ui.humidity_ = text(climate, "--", 251, 64, &lv_font_montserrat_24);
-        // Chamber air from the humidity sensor, beside a tiny dryer outline, level with the status row.
+        // The readings sit under the status row.
+        badge(climate, 12, 57, Icon::thermometer, palette->hotBase, palette->hotGlyph);
+        badge(climate, 201, 57, Icon::drop, palette->wetBase, palette->wetGlyph);
+        text(climate, "Heater", 62, 50, &lv_font_montserrat_14, muted);
+        text(climate, "Humidity", 251, 50, &lv_font_montserrat_14, muted);
+        ui.chamber_ = text(climate, "--", 62, 70, &lv_font_montserrat_24);
+        ui.humidity_ = text(climate, "--", 251, 70, &lv_font_montserrat_24);
+        // Chamber air from the humidity sensor, beside a tiny box, level with the status row.
         auto* box = statusIcon(climate, chamberImage, 16);
         lv_obj_set_style_img_opa(box, LV_OPA_COVER, 0);
-        ui.homeChamber_ = text(climate, "--", 40, 9, &lv_font_montserrat_16, muted);
+        ui.homeChamber_ = text(climate, "--", 44, statusTextY, &status_numbers_20, muted);
         // Red up while the chamber warms, blue down while it cools; hidden while steady.
         ui.chamberTrend_ = statusIcon(climate, trendUpImage, 90);
         lv_obj_set_style_img_opa(ui.chamberTrend_, LV_OPA_COVER, 0);
@@ -956,8 +978,9 @@ struct ScreenBuilder {
         }
         auto* theme = panel(root, {14, 230, 452, 80}, card, 10);
         lv_obj_align(text(theme, "Theme", 0, 0), LV_ALIGN_LEFT_MID, 14, 0);
-        button({180, 16, 126, 48}, "Default", Action::themeDefault, cycle.settings.theme == 0, theme);
-        button({316, 16, 126, 48}, "Amber", Action::themeAmber, cycle.settings.theme == 1, theme);
+        button({118, 16, 100, 48}, "Default", Action::themeDefault, cycle.settings.theme == 0, theme);
+        button({226, 16, 100, 48}, "Amber", Action::themeAmber, cycle.settings.theme == 1, theme);
+        button({334, 16, 100, 48}, "Jade", Action::themeJade, cycle.settings.theme == 2, theme);
     }
 
     void error(const char* title, const char* message, bool coolFan = false) {
@@ -1501,6 +1524,8 @@ void Ui::update(const Cycle& cycle, const Readings& values) {
     const auto now = lv_tick_get();
     const int homeValue = homeTemperature_.update(now, values.thermistorAt, values.thermistorHundredths,
                                                   cycle.settings.targetCelsius(), cycle.running(), values.thermistorValid);
+    // Updated on every page so the average is ready when Home opens.
+    const int homeHumidity = homeHumidity_.update(now, values.humidityTenths, values.chamberValid);
     const bool detailedReadout = page_ == Page::diagnostics || page_ == Page::chamber;
     if (!detailedReadout || unitChanged || now - readoutAt_ >= 500) {
         readoutAt_ = now;
@@ -1535,10 +1560,13 @@ void Ui::update(const Cycle& cycle, const Readings& values) {
             }
             placeChamberTrend();
         }
-        if (humidity_ && (chamberChanged || displayed_.humidityTenths != values.humidityTenths)) {
+        const bool humidityChanged = home ? displayedHomeHumidity_ != homeHumidity :
+                                            displayed_.humidityTenths != values.humidityTenths;
+        if (humidity_ && (chamberChanged || humidityChanged)) {
             if (values.chamberValid) {
-                lv_snprintf(buffer, sizeof buffer, "%d.%d %%RH", values.humidityTenths / 10, values.humidityTenths % 10);
-                if (page_ == Page::home) lv_snprintf(buffer, sizeof buffer, "%d %%RH", (values.humidityTenths + 5) / 10);
+                // Home shows the smoothed whole percent, the detail pages the raw reading.
+                if (home) lv_snprintf(buffer, sizeof buffer, "%d %%RH", homeHumidity);
+                else lv_snprintf(buffer, sizeof buffer, "%d.%d %%RH", values.humidityTenths / 10, values.humidityTenths % 10);
                 replace(humidity_, buffer);
             } else {
                 replace(humidity_, "--");
@@ -1551,6 +1579,7 @@ void Ui::update(const Cycle& cycle, const Readings& values) {
         }
         displayed_ = values;
         displayedHomeTemperature_ = homeValue;
+        displayedHomeHumidity_ = homeHumidity;
         displayedFahrenheit_ = fahrenheit;
         readingsCached_ = true;
     }

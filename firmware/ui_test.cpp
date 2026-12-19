@@ -7,6 +7,8 @@
 #include <cstring>
 #include <string>
 
+extern "C" const lv_font_t status_numbers_20;
+
 using namespace h1::cold;
 namespace {
 constexpr unsigned width = 480;
@@ -131,7 +133,7 @@ int main(int argc, char* argv[]) {
         tick();
         auto* chamber = findLabel(lv_scr_act(), "23 °C");
         const auto* caption = findLabel(lv_scr_act(), "Heater");
-        assert(chamber && lv_obj_get_style_text_font(chamber, 0) == &lv_font_montserrat_16);
+        assert(chamber && lv_obj_get_style_text_font(chamber, 0) == &status_numbers_20);
         assert(chamber->coords.y2 < caption->coords.y1 && chamber->coords.x1 < caption->coords.x1);
     }
     auto* nav = lv_obj_get_child(lv_scr_act(), 0);
@@ -581,19 +583,24 @@ int main(int argc, char* argv[]) {
     assert(ui.sliderValue() == 4);
     saveFrame(output, "display");
     assert(hasLabel(lv_scr_act(), "Theme") && hasLabel(lv_scr_act(), "Amber"));
-    tap(ui, 257, 285, Action::themeDefault);
-    tap(ui, 393, 285, Action::themeAmber);
+    assert(hasLabel(lv_scr_act(), "Jade"));
+    tap(ui, 182, 285, Action::themeDefault);
+    tap(ui, 290, 285, Action::themeAmber);
+    tap(ui, 398, 285, Action::themeJade);
 
-    // Render a few pages in the amber theme, then return to the default look.
-    ui.setTheme(1);
-    cycle.settings.theme = 1;
-    ui.show(Page::display, cycle);
-    saveFrame(output, "amber-display");
-    ui.show(Page::home, cycle);
-    ui.update(cycle, sample);
-    saveFrame(output, "amber-home");
-    ui.show(Page::settings, cycle);
-    saveFrame(output, "amber-settings");
+    // Render a few pages in each other theme, then return to the default look.
+    for (unsigned theme = 1; theme < themeCount; ++theme) {
+        const std::string name = theme == 1 ? "amber" : "jade";
+        ui.setTheme(theme);
+        cycle.settings.theme = theme;
+        ui.show(Page::display, cycle);
+        saveFrame(output, (name + "-display").c_str());
+        ui.show(Page::home, cycle);
+        ui.update(cycle, sample);
+        saveFrame(output, (name + "-home").c_str());
+        ui.show(Page::settings, cycle);
+        saveFrame(output, (name + "-settings").c_str());
+    }
     ui.setTheme(0);
     cycle.settings.theme = 0;
 

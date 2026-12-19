@@ -38,6 +38,20 @@ private:
     std::uint32_t displayedAt_ = 0;
 };
 
+// Chamber humidity for Home, in whole percent. The raw reading arrives every 200 ms and
+// flips between two percents near a rounding edge, so Home shows a 10 s moving average and
+// changes the number only when the average is 0.7 % away from it. Returns -1 when invalid.
+class HomeHumidity {
+public:
+    int update(std::uint32_t now, int humidityTenths, bool valid);
+
+private:
+    bool started_ = false;
+    int filtered_ = 0; // Tenths of a percent, scaled by 256.
+    std::uint32_t steppedAt_ = 0;
+    int shown_ = 0;
+};
+
 class ScreenIdle {
 public:
     void wake(std::uint32_t now) { lastUse_ = now; off_ = false; }

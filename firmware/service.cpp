@@ -33,6 +33,34 @@ bool HeatMonitor::update(std::uint32_t now, int heater, bool energized) {
     return now - recoveryAt_ >= recoveryMs;
 }
 
+int HomeHumidity::update(std::uint32_t now, int tenths, bool valid) {
+    constexpr int scale = 256;
+    constexpr std::uint32_t stepMs = 200;
+    constexpr int timeConstantMs = 10000;
+    constexpr int band = 7; // Tenths of a percent.
+    if (!valid) {
+        started_ = false;
+        return -1;
+    }
+    if (!started_) {
+        started_ = true;
+        filtered_ = tenths * scale;
+        steppedAt_ = now;
+        shown_ = (tenths + 5) / 10;
+        return shown_;
+    }
+    const auto elapsed = now - steppedAt_;
+    if (elapsed >= stepMs) {
+        // An exponential average stepped by the elapsed time, so the loop rate does not matter.
+        const int dt = static_cast<int>(elapsed < 2000 ? elapsed : 2000);
+        filtered_ += (tenths * scale - filtered_) * dt / (timeConstantMs + dt);
+        steppedAt_ = now;
+    }
+    const int average = (filtered_ + scale / 2) / scale;
+    if (average >= shown_ * 10 + band || average <= shown_ * 10 - band) shown_ = (average + 5) / 10;
+    return shown_;
+}
+
 int HomeTemperature::update(std::uint32_t now, std::uint32_t sampleAt, int heater,
                             unsigned targetCelsius, bool drying, bool valid) {
     constexpr std::uint32_t second = 1000;

@@ -387,14 +387,21 @@ private:
             statusRpmMeter_.update(now, telemetry.fanCaptures, statusRpm_);
         }
         status.fanRpm = statusRpm_;
-        // The heater runs in pulses. Keep its icon lit while it heated within the last few
-        // seconds; the on-time counter also catches pulses between two loop passes.
+        // The heater runs in pulses, some of them a few milliseconds long. The on-time counter
+        // also catches pulses between two loop passes. The icon counts as heating for 1 s after
+        // the last pulse, which bridges short gaps, and changes state at most once a second, so
+        // a short pulse lights it for 1 s and a short pause darkens it for 1 s.
         if (telemetry.heaterOn || telemetry.heaterOnTicks != heaterTicksSeen_) {
             heaterSeenAt_ = now;
             heaterSeen_ = true;
         }
         heaterTicksSeen_ = telemetry.heaterOnTicks;
-        status.heater = heaterSeen_ && now - heaterSeenAt_ < heaterIconHoldMs;
+        const bool heated = heaterSeen_ && now - heaterSeenAt_ < heaterIconMinMs;
+        if (heated != heaterShown_ && now - heaterShownAt_ >= heaterIconMinMs) {
+            heaterShown_ = heated;
+            heaterShownAt_ = now;
+        }
+        status.heater = heaterShown_;
         // The stepper's own state, so a lid or lease stop shows within seconds. The motor also
         // drops out briefly when fan feedback lapses or settings are written to
         // flash; hold the icon through such gaps. Interval pauses last minutes and still show.
@@ -1130,8 +1137,9 @@ private:
             deferSave(now);
             break;
         case Action::themeDefault:
-        case Action::themeAmber: {
-            const unsigned theme = action == Action::themeAmber ? 1u : 0u;
+        case Action::themeAmber:
+        case Action::themeJade: {
+            const unsigned theme = action == Action::themeAmber ? 1u : action == Action::themeJade ? 2u : 0u;
             if (page_ != Page::display || cycle_.settings.theme == theme) break;
             cycle_.settings.theme = theme;
             ui_.setTheme(theme);
@@ -1256,7 +1264,10 @@ private:
     Melody melody_{};
     unsigned noteIndex_ = 0;
     std::uint32_t bootAt_ = 0;
-    static constexpr std::uint32_t heaterIconHoldMs = 10000;
+    // The heater icon follows the heater but shows each state, lit or dark, for at least 1 s.
+    static constexpr std::uint32_t heaterIconMinMs = 1000;
+    std::uint32_t heaterShownAt_ = 0;
+    bool heaterShown_ = false;
     static constexpr std::uint32_t spoolIconHoldMs = 3000;
     std::uint32_t spoolSeenAt_ = 0;
     bool spoolSeen_ = false;

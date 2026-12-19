@@ -43,10 +43,14 @@ ifneq ($(strip $(NEWLIB_SYSROOT)),)
 ARM_C += -isystem $(NEWLIB_SYSROOT)/usr/include/newlib
 ARM_LIB := -L$(NEWLIB_SYSROOT)/usr/lib/arm-none-eabi/newlib/$(shell $(CROSS)gcc $(CPU) -print-multi-directory)
 endif
+# Subset fonts written by fonts/generate.sh.
+FONTS := fonts/status_numbers_20.c
 ARM_OBJECTS := $(addprefix $(BUILD)/app/,$(APP:.cpp=.o)) \
+               $(addprefix $(BUILD)/app/,$(FONTS:.c=.o)) \
                $(addprefix $(BUILD)/hal/,$(HAL:.cpp=.o)) \
                $(addprefix $(BUILD)/lvgl/,$(LVGL_C:.c=.o))
 HOST_LVGL := $(addprefix $(BUILD)/host/,$(LVGL_C:.c=.o))
+HOST_FONTS := $(addprefix $(BUILD)/host-app/,$(FONTS:.c=.o))
 
 .PHONY: all check-lvgl package test preview hardware-test FORCE
 all: $(TARGET).bin
@@ -63,6 +67,14 @@ $(BUILD_HEADER): FORCE
 $(BUILD)/app/%.o: %.cpp | check-lvgl $(BUILD_HEADER)
 	@mkdir -p $(@D)
 	$(CROSS)g++ $(ARM_CPP) $(LV_CONF) -I$(BUILD) -I$(REFERENCE) -MMD -MP -c $< -o $@
+
+$(BUILD)/app/fonts/%.o: fonts/%.c | check-lvgl
+	@mkdir -p $(@D)
+	$(CROSS)gcc $(ARM_C) $(LV_CONF) -DLV_LVGL_H_INCLUDE_SIMPLE -MMD -MP -c $< -o $@
+
+$(BUILD)/host-app/fonts/%.o: fonts/%.c | check-lvgl
+	@mkdir -p $(@D)
+	$(HOST_CC) $(COMMON) $(LV_CONF) -DLV_LVGL_H_INCLUDE_SIMPLE -MMD -MP -c $< -o $@
 
 $(BUILD)/hal/%.o: $(REFERENCE)/%.cpp
 	@mkdir -p $(@D)
@@ -104,14 +116,14 @@ $(BUILD)/cycle_test: $(HOST_CYCLE_SOURCES) $(HOST_CYCLE_HEADERS)
 test: $(BUILD)/cycle_test
 	"$<"
 
-$(BUILD)/ui_test: ui_test.cpp ui.cpp cycle.cpp service.cpp storage.cpp $(HOST_LVGL) ui.hpp cycle.hpp $(BUILD_HEADER)
+$(BUILD)/ui_test: ui_test.cpp ui.cpp cycle.cpp service.cpp storage.cpp $(HOST_LVGL) $(HOST_FONTS) ui.hpp cycle.hpp $(BUILD_HEADER)
 	$(HOST_CXX) -std=c++17 $(COMMON) $(LV_CONF) -I$(BUILD) -I$(REFERENCE) \
-		ui_test.cpp ui.cpp cycle.cpp service.cpp storage.cpp $(HOST_LVGL) -Wl,--gc-sections -o $@
+		ui_test.cpp ui.cpp cycle.cpp service.cpp storage.cpp $(HOST_LVGL) $(HOST_FONTS) -Wl,--gc-sections -o $@
 
 preview: $(BUILD)/ui_test
 	"$<" "$(BUILD)"
 
--include $(ARM_OBJECTS:.o=.d) $(HOST_LVGL:.o=.d)
+-include $(ARM_OBJECTS:.o=.d) $(HOST_LVGL:.o=.d) $(HOST_FONTS:.o=.d)
 
 # Runs the Unicorn emulator tests on this build's binary.
 PYTHON ?= python3
