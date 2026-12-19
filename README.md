@@ -86,7 +86,7 @@ Manual control, including reverse rotation, has been checked on a physical dryer
 
 ### Theme
 
-**Settings → Display → Theme** switches between the default blue look, **Amber**, a warm sodium street-lamp yellow on dark warm grey, and **Jade**, green on dark green-grey. The change applies at once and is saved with the other settings. Older firmware ignores the setting and shows the default look.
+**Settings → Display → Theme** switches between the default blue look, **Amber**, a warm sodium street-lamp yellow on dark warm grey, **Jade**, green on dark green-grey, and **Paper**, a light theme in black and grey that keeps colour only for hot and cold: the heater and humidity badges, the heater icon, the trend arrows, the graph and Stop. The change applies at once and is saved with the other settings. Older firmware ignores the setting and shows the default look.
 
 ### Experimental features
 

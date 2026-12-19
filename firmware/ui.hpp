@@ -29,7 +29,7 @@ enum class Action : unsigned {
     fastRotation, nonStop,
     manualControl, spoolReverse, spoolStop, spoolForward, manualSpeed,
     exhaustOpen, exhaustClose, inletOpen, inletClose, manualFanOn, manualFanOff, manualFanSpeed,
-    manualFanPage, manualSpoolPage, manualVentsPage, themeDefault, themeAmber, themeJade
+    manualFanPage, manualSpoolPage, manualVentsPage, themeDefault, themeAmber, themeJade, themePaper
 };
 
 struct Readings {

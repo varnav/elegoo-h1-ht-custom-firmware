@@ -15,20 +15,26 @@ struct Palette {
     unsigned background, rail, card, inactive, pressed, accent, accentPressed, ink, muted, amber, toggleOn;
     unsigned hotBase, hotGlyph, wetBase, wetGlyph;
     unsigned graph[3]; // Chamber, heater, humidity.
+    unsigned warming, cooling, stop; // Chamber trend arrows and the Stop symbol on Home.
 };
 
 constexpr Palette palettes[]{
     // Default: blue-grey with a teal accent.
     {0x112033, 0x182b42, 0x223952, 0x314c65, 0x395a77, 0x72ded7, 0x90eee9, 0xf3f8ff, 0xb7cbdf, 0xffce83, 0x50bf91,
-     0x67422f, 0xffba79, 0x28546b, 0x9ce9ff, {0x72ded7, 0xffba79, 0x91b5ff}},
+     0x67422f, 0xffba79, 0x28546b, 0x9ce9ff, {0x72ded7, 0xffba79, 0x91b5ff}, 0xff6b6b, 0x6aa8ff, 0xff827c},
     // Amber: warm sodium street-lamp yellow on dark warm grey. The surfaces are muted rather
     // than saturated brown, and step apart like the default's, so cards and buttons stay
     // distinct; labels are a warm grey and warnings coral, not more yellow.
     {0x0c0905, 0x19130c, 0x342a1d, 0x544433, 0x665340, 0xffb22e, 0xffcc6e, 0xfff1dc, 0xd2c1a5, 0xff6b5a, 0xe09a1a,
-     0x5c2c14, 0xff9a5c, 0x3d3622, 0xffd98a, {0xffb22e, 0xff6b5a, 0xf2e6d0}},
+     0x5c2c14, 0xff9a5c, 0x3d3622, 0xffd98a, {0xffb22e, 0xff6b5a, 0xf2e6d0}, 0xff6b6b, 0x6aa8ff, 0xff827c},
     // Jade: green accent on dark green-grey, with warm warnings.
     {0x08110e, 0x111d19, 0x22352e, 0x3b544a, 0x486358, 0x4fd8a0, 0x7ee8bd, 0xeefaf4, 0xb0c9be, 0xffc46b, 0x3fbf8a,
-     0x5a3a2a, 0xffa27a, 0x1f4747, 0x8ef0e0, {0x4fd8a0, 0xffa27a, 0x9ab8ff}},
+     0x5a3a2a, 0xffa27a, 0x1f4747, 0x8ef0e0, {0x4fd8a0, 0xffa27a, 0x9ab8ff}, 0xff6b6b, 0x6aa8ff, 0xff827c},
+    // Paper: black on white and light grey. Only hot and cold things keep colour: the heater
+    // and humidity badges, the heater icon, the trend arrows, the graph lines and Stop, all
+    // dark enough to read on white. The toggle track is mid-grey so its black knob shows.
+    {0xd4d4d4, 0xc4c4c4, 0xfafafa, 0xdcdcdc, 0xc8c8c8, 0x141414, 0x3c3c3c, 0x141414, 0x555555, 0x141414, 0x7a7a7a,
+     0xffdccb, 0xb23c0a, 0xd3e7f7, 0x0b5c99, {0x141414, 0xb23c0a, 0x0b5c99}, 0xc62828, 0x1565c0, 0xc62828},
 };
 static_assert(sizeof palettes / sizeof *palettes == themeCount);
 
@@ -67,8 +73,6 @@ constexpr lv_img_dsc_t lidImages[2]{statusImage(icons::lidClosed), statusImage(i
 constexpr lv_img_dsc_t chamberImage = statusImage(icons::chamber);
 constexpr lv_img_dsc_t trendUpImage = statusImage(icons::trendUp);
 constexpr lv_img_dsc_t trendDownImage = statusImage(icons::trendDown);
-constexpr unsigned warmingColor = 0xff6b6b;
-constexpr unsigned coolingColor = 0x6aa8ff;
 constexpr lv_img_dsc_t ventImages[2][2]{
     {statusImage(icons::ventRearClosed), statusImage(icons::ventRearOpen)},
     {statusImage(icons::ventBottomClosed), statusImage(icons::ventBottomOpen)},
@@ -376,7 +380,7 @@ struct ScreenBuilder {
             ui.updateHomeAction(cycle);
             auto* stop = button({299, 233, 85, 78}, LV_SYMBOL_STOP, Action::stop);
             lv_obj_set_style_radius(stop, 15, 0);
-            lv_obj_set_style_text_color(lv_obj_get_child(stop, 0), lv_color_hex(0xff827c), 0);
+            lv_obj_set_style_text_color(lv_obj_get_child(stop, 0), lv_color_hex(palette->stop), 0);
             lv_obj_set_style_text_font(lv_obj_get_child(stop, 0), &lv_font_montserrat_24, 0);
         }
     }
@@ -982,9 +986,10 @@ struct ScreenBuilder {
         }
         auto* theme = panel(root, {14, 230, 452, 80}, card, 10);
         lv_obj_align(text(theme, "Theme", 0, 0), LV_ALIGN_LEFT_MID, 14, 0);
-        button({118, 16, 100, 48}, "Default", Action::themeDefault, cycle.settings.theme == 0, theme);
-        button({226, 16, 100, 48}, "Amber", Action::themeAmber, cycle.settings.theme == 1, theme);
-        button({334, 16, 100, 48}, "Jade", Action::themeJade, cycle.settings.theme == 2, theme);
+        button({90, 16, 84, 48}, "Default", Action::themeDefault, cycle.settings.theme == 0, theme);
+        button({180, 16, 84, 48}, "Amber", Action::themeAmber, cycle.settings.theme == 1, theme);
+        button({270, 16, 84, 48}, "Jade", Action::themeJade, cycle.settings.theme == 2, theme);
+        button({360, 16, 84, 48}, "Paper", Action::themePaper, cycle.settings.theme == 3, theme);
     }
 
     void error(const char* title, const char* message, bool coolFan = false) {
@@ -1482,7 +1487,7 @@ void Ui::updateStatus(const OutputStatus& status) {
     if (status.chamberTrend) {
         const bool warming = status.chamberTrend > 0;
         lv_img_set_src(chamberTrend_, warming ? &trendUpImage : &trendDownImage);
-        lv_obj_set_style_img_recolor(chamberTrend_, lv_color_hex(warming ? warmingColor : coolingColor), 0);
+        lv_obj_set_style_img_recolor(chamberTrend_, lv_color_hex(warming ? palette->warming : palette->cooling), 0);
         lv_obj_clear_flag(chamberTrend_, LV_OBJ_FLAG_HIDDEN);
         placeChamberTrend();
     } else {

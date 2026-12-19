@@ -1138,8 +1138,10 @@ private:
             break;
         case Action::themeDefault:
         case Action::themeAmber:
-        case Action::themeJade: {
-            const unsigned theme = action == Action::themeAmber ? 1u : action == Action::themeJade ? 2u : 0u;
+        case Action::themeJade:
+        case Action::themePaper: {
+            const unsigned theme = action == Action::themeAmber ? 1u : action == Action::themeJade ? 2u :
+                                   action == Action::themePaper ? 3u : 0u;
             if (page_ != Page::display || cycle_.settings.theme == theme) break;
             cycle_.settings.theme = theme;
             ui_.setTheme(theme);

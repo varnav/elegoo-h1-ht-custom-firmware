@@ -585,14 +585,17 @@ int main(int argc, char* argv[]) {
     assert(ui.sliderValue() == 4);
     saveFrame(output, "display");
     assert(hasLabel(lv_scr_act(), "Theme") && hasLabel(lv_scr_act(), "Amber"));
-    assert(hasLabel(lv_scr_act(), "Jade"));
-    tap(ui, 182, 285, Action::themeDefault);
-    tap(ui, 290, 285, Action::themeAmber);
-    tap(ui, 398, 285, Action::themeJade);
+    assert(hasLabel(lv_scr_act(), "Jade") && hasLabel(lv_scr_act(), "Paper"));
+    tap(ui, 146, 285, Action::themeDefault);
+    tap(ui, 236, 285, Action::themeAmber);
+    tap(ui, 326, 285, Action::themeJade);
+    tap(ui, 416, 285, Action::themePaper);
 
     // Render a few pages in each other theme, then return to the default look.
     for (unsigned theme = 1; theme < themeCount; ++theme) {
-        const std::string name = theme == 1 ? "amber" : "jade";
+        const char* const names[]{"default", "amber", "jade", "paper"};
+        static_assert(sizeof names / sizeof *names == themeCount);
+        const std::string name = names[theme];
         ui.setTheme(theme);
         cycle.settings.theme = theme;
         ui.show(Page::display, cycle);
