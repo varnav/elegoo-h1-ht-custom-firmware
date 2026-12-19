@@ -166,17 +166,19 @@ int main(int argc, char* argv[]) {
     const std::string output = argv[1];
     const Readings sample{2340, 187, 2675, true, true};
 
-    constexpr unsigned defaultAccent = 0x72ded7;
+    constexpr unsigned defaultAccent = 0x2ee66b;
     const Inputs ready{true, 234, true, false, true, 0};
     ui.show(Page::home, cycle);
     ui.update(cycle, sample);
     tick();
     {
         // Idle Home is only the filament grid: every built-in preset with its temperature.
-        assert(hasLabel(lv_scr_act(), "Choose a filament") && hasLabel(lv_scr_act(), "Dries for 8 h"));
+        assert(hasLabel(lv_scr_act(), "SELECT FILAMENT") && hasLabel(lv_scr_act(), "TAP TO START DRYING"));
         assert(hasLabel(lv_scr_act(), "PLA") && hasLabel(lv_scr_act(), "PAHT-CF") && hasLabel(lv_scr_act(), "PVA"));
         assert(hasLabel(lv_scr_act(), "55 °C") && hasLabel(lv_scr_act(), "45 °C"));
-        assert(!findClock() && !hasLabel(lv_scr_act(), "Stop") && !hasLabel(lv_scr_act(), LV_SYMBOL_SETTINGS));
+        // Each preset's own drying time.
+        assert(hasLabel(lv_scr_act(), "6 h") && hasLabel(lv_scr_act(), "9 h") && hasLabel(lv_scr_act(), "5 h"));
+        assert(!findClock() && !hasLabel(lv_scr_act(), "STOP") && !hasLabel(lv_scr_act(), LV_SYMBOL_SETTINGS));
         unsigned tiles = 0;
         for (unsigned i = 0; i < lv_obj_get_child_cnt(lv_scr_act()); ++i) {
             auto* tile = lv_obj_get_child(lv_scr_act(), static_cast<int>(i));
@@ -216,10 +218,10 @@ int main(int argc, char* argv[]) {
         assert(drying.start(0, ready) == StartResult::started);
         ui.update(drying, sample); // Home follows the cycle without a new show().
         tick();
-        assert(!hasLabel(lv_scr_act(), "Choose a filament"));
-        assert(hasLabel(lv_scr_act(), "PETG") && hasLabel(lv_scr_act(), "65 °C") && hasLabel(lv_scr_act(), "remaining"));
-        assert(clockText(defaultAccent) == "08:00");
-        assert(!hasLabel(lv_scr_act(), LV_SYMBOL_PLAY));
+        assert(!hasLabel(lv_scr_act(), "SELECT FILAMENT"));
+        assert(hasLabel(lv_scr_act(), "PETG") && hasLabel(lv_scr_act(), "65 °C") && hasLabel(lv_scr_act(), "TIME REMAINING") && hasLabel(lv_scr_act(), "DRYING"));
+        assert(clockText(defaultAccent) == "09:00");
+        assert(!hasLabel(lv_scr_act(), "RESUME"));
         tap(ui, 366, 269, Action::stop);
         tap(ui, 124, 172, Action::none);
         // The droplets and the blinking colon redraw only small areas.
@@ -258,18 +260,18 @@ int main(int argc, char* argv[]) {
         drying.update(83 * 60 * 1000 + 30 * 1000, heated);
         ui.update(drying, sample);
         const auto left = (drying.seconds() + 59) / 60;
-        assert(left < 8 * 60 && clockText(defaultAccent) == clockFor(left));
+        assert(left < 9 * 60 && clockText(defaultAccent) == clockFor(left));
         std::printf("Drying clock shows %s after 83.5 minutes.\n", clockText(defaultAccent).c_str());
         saveFrame(output, "drying-running");
         // Paused, after a fault has been acknowledged: Resume and Stop, nothing moving.
         drying.pause(83 * 60 * 1000 + 31 * 1000);
         ui.update(drying, sample);
         tick();
-        assert(hasLabel(lv_scr_act(), "Paused") && hasLabel(lv_scr_act(), LV_SYMBOL_PLAY) &&
-               hasLabel(lv_scr_act(), LV_SYMBOL_STOP) && !hasLabel(lv_scr_act(), "remaining"));
+        assert(hasLabel(lv_scr_act(), "PAUSED") && hasLabel(lv_scr_act(), "RESUME") &&
+               hasLabel(lv_scr_act(), "STOP") && !hasLabel(lv_scr_act(), "DRYING"));
         assert(clockText(defaultAccent) == clockFor(left));
-        tap(ui, 313, 269, Action::resume);
-        tap(ui, 419, 269, Action::stop);
+        tap(ui, 324, 269, Action::resume);
+        tap(ui, 430, 269, Action::stop);
         for (int i = 0; i < 2; ++i) tick();
         pixelsFlushed = flushWindows = 0;
         ui.update(drying, sample);
@@ -279,7 +281,7 @@ int main(int argc, char* argv[]) {
         // Stopped: back to the grid.
         drying.stop();
         ui.update(drying, sample);
-        assert(hasLabel(lv_scr_act(), "Choose a filament") && !findClock());
+        assert(hasLabel(lv_scr_act(), "SELECT FILAMENT") && !findClock());
         // Non-stop drying counts up instead.
         Cycle endless;
         endless.setNonStop(true);
@@ -287,7 +289,7 @@ int main(int argc, char* argv[]) {
         endless.update(100 * 3600000 + 61000, heated);
         ui.show(Page::home, endless);
         ui.update(endless, sample);
-        assert(hasLabel(lv_scr_act(), "elapsed") && clockText(defaultAccent) == "99:59");
+        assert(hasLabel(lv_scr_act(), "TIME ELAPSED") && clockText(defaultAccent) == "99:59");
     }
     {
         // Options and Settings keep their navigation rail, though nothing leads there.
@@ -545,33 +547,18 @@ int main(int argc, char* argv[]) {
     tap(ui, 290, 285, Action::themeAmber);
     tap(ui, 398, 285, Action::themeJade);
 
-    // Render a few pages in each other theme, then return to the default look.
+    // One look in this build: a saved Amber or Jade choice is kept but not drawn.
     for (unsigned theme = 1; theme < themeCount; ++theme) {
-        const std::string name = theme == 1 ? "amber" : "jade";
         ui.setTheme(theme);
-        cycle.settings.theme = theme;
-        ui.show(Page::display, cycle);
-        saveFrame(output, (name + "-display").c_str());
-        ui.show(Page::home, cycle);
-        ui.update(cycle, sample);
-        saveFrame(output, (name + "-home").c_str());
         Cycle themed;
         themed.settings.theme = theme;
         themed.selectProfile(3);
         assert(themed.start(0, ready) == StartResult::started);
+        ui.show(Page::home, themed);
         ui.update(themed, sample);
-        OutputStatus turning;
-        turning.spool = true;
-        ui.updateStatus(turning);
-        for (int i = 0; i < 40; ++i) tick();
-        assert(clockText(theme == 1 ? 0xffb22e : 0x4fd8a0) == "08:00");
-        saveFrame(output, (name + "-drying").c_str());
-        ui.show(Page::settings, cycle);
-        saveFrame(output, (name + "-settings").c_str());
+        assert(clockText(defaultAccent) == "05:00");
     }
     ui.setTheme(0);
-    cycle.settings.theme = 0;
-
     ui.show(Page::settings, cycle);
     tick();
     auto* settingsList = lv_obj_get_child(lv_obj_get_child(lv_scr_act(), -1), -1);
@@ -644,7 +631,7 @@ int main(int argc, char* argv[]) {
     saveFrame(output, "spool-rotation-200");
     ui.show(Page::home, experiment);
     ui.update(experiment, sample);
-    assert(hasLabel(lv_scr_act(), "Choose a filament"));
+    assert(hasLabel(lv_scr_act(), "SELECT FILAMENT"));
     ui.show(Page::start, experiment);
     assert(hasLabel(lv_scr_act(), "Start non-stop drying?"));
     if (experiment.settings.rotation != Rotation::off) {
@@ -661,7 +648,7 @@ int main(int argc, char* argv[]) {
     experiment.update(100 * 3600000 + 61000, heated);
     ui.show(Page::home, experiment);
     ui.update(experiment, sample);
-    assert(hasLabel(lv_scr_act(), "elapsed") && clockText(defaultAccent) == "99:59");
+    assert(hasLabel(lv_scr_act(), "TIME ELAPSED") && clockText(defaultAccent) == "99:59");
     saveFrame(output, "nonstop-active");
     ui.show(Page::chamber, experiment);
     ui.update(experiment, sample);
@@ -881,6 +868,19 @@ int main(int argc, char* argv[]) {
 
     assert(example.saveProfile(0, {"PETG-CF", 65, 360, 20, 120}));
     assert(example.start(0, ready) == StartResult::started);
+    {
+        // A fault still shows its message, in the caution colour.
+        Cycle faulted;
+        assert(faulted.start(0, ready) == StartResult::started);
+        auto vent = ready;
+        vent.ventFaults = 1;
+        faulted.update(1000, vent);
+        assert(faulted.notice() != Notice::none);
+        ui.show(Page::fault, faulted);
+        tick();
+        assert(hasLabel(lv_scr_act(), "Cycle paused") && hasLabel(lv_scr_act(), "OK"));
+        saveFrame(output, "fault");
+    }
     {
         // The drying screen as it looks 42 minutes into PETG, with the spool turning.
         Cycle preview;

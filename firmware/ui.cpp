@@ -6,51 +6,45 @@
 namespace h1::cold {
 namespace {
 
+// One look, after glass-cockpit and ISA-101 control-room displays: black glass, grey structure,
+// white labels, and colour only where it means something. Green is a live or normal value,
+// magenta a target, cyan information, amber a caution. Red is kept for alarms, so even Stop is
+// not red. Earlier builds offered Amber and Jade themes; this one ignores the saved choice but
+// keeps it stored.
 struct Palette {
     unsigned background, rail, card, inactive, pressed, accent, accentPressed, ink, muted, amber, toggleOn;
-    unsigned hotBase, hotGlyph, wetBase, wetGlyph;
+    unsigned line;   // Outlines and separators.
+    unsigned idleFilament; // The spool's filament band while paused: the green, dimmed.
+    unsigned target; // Set points: the drying temperature.
+    unsigned info;   // Information: the moisture leaving the spool.
     unsigned graph[3]; // Chamber, heater, humidity.
 };
 
-constexpr Palette palettes[]{
-    // Default: blue-grey with a teal accent.
-    {0x112033, 0x182b42, 0x223952, 0x314c65, 0x395a77, 0x72ded7, 0x90eee9, 0xf3f8ff, 0xb7cbdf, 0xffce83, 0x50bf91,
-     0x67422f, 0xffba79, 0x28546b, 0x9ce9ff, {0x72ded7, 0xffba79, 0x91b5ff}},
-    // Amber: warm sodium street-lamp yellow on dark warm grey. The surfaces are muted rather
-    // than saturated brown, and step apart like the default's, so cards and buttons stay
-    // distinct; labels are a warm grey and warnings coral, not more yellow.
-    {0x0c0905, 0x19130c, 0x342a1d, 0x544433, 0x665340, 0xffb22e, 0xffcc6e, 0xfff1dc, 0xd2c1a5, 0xff6b5a, 0xe09a1a,
-     0x5c2c14, 0xff9a5c, 0x3d3622, 0xffd98a, {0xffb22e, 0xff6b5a, 0xf2e6d0}},
-    // Jade: green accent on dark green-grey, with warm warnings.
-    {0x08110e, 0x111d19, 0x22352e, 0x3b544a, 0x486358, 0x4fd8a0, 0x7ee8bd, 0xeefaf4, 0xb0c9be, 0xffc46b, 0x3fbf8a,
-     0x5a3a2a, 0xffa27a, 0x1f4747, 0x8ef0e0, {0x4fd8a0, 0xffa27a, 0x9ab8ff}},
-};
-static_assert(sizeof palettes / sizeof *palettes == themeCount);
+constexpr Palette cockpit{0x000000, 0x161616, 0x0c0c0c, 0x242424, 0x383838, 0x2ee66b, 0x7dffa8, 0xf2f2f2, 0x8c8c8c,
+                          0xffb300, 0x2ee66b, 0x404040, 0x15562b, 0xff5ad2, 0x3fd8ff, {0x2ee66b, 0xf2f2f2, 0x3fd8ff}};
 
-// The current colours. Ui::setTheme() changes them; the next full screen rebuild uses them.
-const Palette* palette = &palettes[0];
-unsigned background = palettes[0].background;
-unsigned rail = palettes[0].rail;
-unsigned card = palettes[0].card;
-unsigned inactive = palettes[0].inactive;
-unsigned pressed = palettes[0].pressed;
-unsigned accent = palettes[0].accent;
-unsigned ink = palettes[0].ink;
-unsigned muted = palettes[0].muted;
-unsigned amber = palettes[0].amber;
-constexpr char repositoryUrl[] = "https://github.com/lukashilverda/elegoo-h1-ht-custom-firmware";
+const Palette* palette = &cockpit;
+constexpr unsigned background = cockpit.background;
+constexpr unsigned rail = cockpit.rail;
+constexpr unsigned card = cockpit.card;
+constexpr unsigned inactive = cockpit.inactive;
+constexpr unsigned pressed = cockpit.pressed;
+constexpr unsigned accent = cockpit.accent;
+constexpr unsigned ink = cockpit.ink;
+constexpr unsigned muted = cockpit.muted;
+constexpr unsigned amber = cockpit.amber;constexpr char repositoryUrl[] = "https://github.com/lukashilverda/elegoo-h1-ht-custom-firmware";
 
 struct Rect { int x, y, width, height; };
 
-constexpr unsigned stopColor = 0xff827c;
 
 // The drying screen's spool, a front view: flange, wound filament, hub. Its turning marks are
 // small discs moved around the centre, since LVGL 8 cannot rotate widgets cheaply.
 constexpr int spoolX = 124, spoolY = 172, spoolRadius = 100;
 constexpr unsigned hubWindows = 3, rimHoles = 6;
-constexpr int hubWindowOrbit = 26, rimHoleOrbit = 92;
+constexpr int hubWindowOrbit = 26, rimHoleOrbit = 91;
 constexpr int hubWindowSize = 14, rimHoleSize = 9;
 constexpr std::uint32_t spoolTurnMs = 4000;
+constexpr int spoolStep = 6;
 
 int orbit(int radius, int angle, bool cosine) {
     const auto value = lv_trigo_sin(static_cast<std::int16_t>((angle + (cosine ? 90 : 0)) % 360));
@@ -60,7 +54,11 @@ int orbit(int radius, int angle, bool cosine) {
 // Places the marks for an angle in degrees, and keeps the angle so a stopped spool resumes from it.
 void turnSpool(void* var, std::int32_t angle) {
     auto* rotor = static_cast<lv_obj_t*>(var);
-    const auto degrees = static_cast<int>(angle % 360);
+    // In 6 degree steps, about 15 a second: smooth enough, and far fewer redraws than every frame.
+    const auto degrees = static_cast<int>(angle % 360) / spoolStep * spoolStep;
+    // The rotor keeps the angle shown, plus one, so zero means not yet placed.
+    const auto shown = reinterpret_cast<void*>(static_cast<std::uintptr_t>(degrees + 1));
+    if (lv_obj_get_user_data(rotor) == shown) return;
     for (unsigned i = 0; i < hubWindows + rimHoles; ++i) {
         const bool hub = i < hubWindows;
         const int spacing = hub ? 360 / static_cast<int>(hubWindows) : 360 / static_cast<int>(rimHoles);
@@ -73,7 +71,7 @@ void turnSpool(void* var, std::int32_t angle) {
                        static_cast<lv_coord_t>(spoolRadius + orbit(radius, a, true) - size / 2),
                        static_cast<lv_coord_t>(spoolRadius + orbit(radius, a, false) - size / 2));
     }
-    lv_obj_set_user_data(rotor, reinterpret_cast<void*>(static_cast<std::uintptr_t>(degrees)));
+    lv_obj_set_user_data(rotor, shown);
 }
 
 // Moisture leaving the spool: each droplet rises, sways a little and fades. Progress runs 0..1000.
@@ -236,7 +234,7 @@ struct ScreenBuilder {
 
     lv_obj_t* button(Rect rect, const char* caption, Action action, bool primary = false,
                      lv_obj_t* parent = nullptr) {
-        auto* object = panel(parent ? parent : root, rect, primary ? accent : inactive, 8);
+        auto* object = panel(parent ? parent : root, rect, primary ? accent : inactive, 3);
         bind(object, action);
         if (primary) lv_obj_set_style_bg_color(object, lv_color_hex(palette->accentPressed), LV_STATE_PRESSED);
         lv_obj_center(text(object, caption, 0, 0, &lv_font_montserrat_16, primary ? background : ink));
@@ -265,18 +263,26 @@ struct ScreenBuilder {
         return text(box, "--", 12, 29, &lv_font_montserrat_24, accent);
     }
 
+    void outline(lv_obj_t* object, unsigned color = palette->line, int width = 1) {
+        lv_obj_set_style_border_color(object, lv_color_hex(color), 0);
+        lv_obj_set_style_border_width(object, static_cast<lv_coord_t>(width), 0);
+    }
+
+    // A hairline separator.
+    void rule(int x, int y, int width) { panel(root, {x, y, width, 1}, palette->line); }
+
     // Idle Home: the whole screen is the built-in filament presets. A tap starts drying at once.
     void filamentGrid() {
         ui.homeState_ = 0;
-        text(root, "Choose a filament", 16, 14, &lv_font_montserrat_24);
-        char note[24];
-        lv_snprintf(note, sizeof note, "Dries for %u h", presetSeconds / 3600);
-        lv_obj_align(text(root, note, 0, 0, &lv_font_montserrat_16, muted), LV_ALIGN_TOP_RIGHT, -16, 20);
-        constexpr int columns = 4, width = 109, height = 80, gap = 8;
+        text(root, "SELECT FILAMENT", 12, 15, &lv_font_montserrat_16);
+        lv_obj_align(text(root, "TAP TO START DRYING", 0, 0, &lv_font_montserrat_14, muted), LV_ALIGN_TOP_RIGHT, -12, 17);
+        rule(0, 44, 480);
+        constexpr int columns = 4, width = 109, height = 80, gap = 8, inset = 10;
         for (unsigned i = 0; i < presetCount; ++i) {
             const int column = static_cast<int>(i % columns);
             const int line = static_cast<int>(i / columns);
-            auto* tile = panel(root, {10 + column * (width + gap), 54 + line * (height + gap), width, height}, card, 14);
+            auto* tile = panel(root, {10 + column * (width + gap), 54 + line * (height + gap), width, height}, card, 2);
+            outline(tile);
             bind(tile, static_cast<Action>(static_cast<unsigned>(Action::presetBase) + i));
             // "PVA (80°C)" shows as PVA; the temperature below tells the two apart.
             char name[profileNameLength + 1]{};
@@ -285,13 +291,17 @@ struct ScreenBuilder {
             const auto length = bracket ? static_cast<std::size_t>(bracket - full) : std::strlen(full);
             std::memcpy(name, full, length < profileNameLength ? length : profileNameLength);
             const lv_font_t* font = &lv_font_montserrat_24;
-            if (lv_txt_get_width(name, static_cast<std::uint32_t>(std::strlen(name)), font, 0, LV_TEXT_FLAG_NONE) > width - 12) {
+            if (lv_txt_get_width(name, static_cast<std::uint32_t>(std::strlen(name)), font, 0, LV_TEXT_FLAG_NONE) >
+                width - 2 * inset) {
                 font = &lv_font_montserrat_16;
             }
-            lv_obj_align(text(tile, name, 0, 0, font), LV_ALIGN_CENTER, 0, -13);
+            text(tile, name, inset, font == &lv_font_montserrat_24 ? 9 : 14, font);
+            // The set point in magenta, the duration in grey.
             char value[24];
             targetTemperature(value, static_cast<unsigned>(presets[i].celsius), cycle.settings.fahrenheit);
-            lv_obj_align(text(tile, value, 0, 0, &lv_font_montserrat_16, palette->hotGlyph), LV_ALIGN_CENTER, 0, 18);
+            text(tile, value, inset, 50, &lv_font_montserrat_16, palette->target);
+            lv_snprintf(value, sizeof value, "%u h", presets[i].hours);
+            lv_obj_align(text(tile, value, 0, 0, &lv_font_montserrat_16, muted), LV_ALIGN_TOP_RIGHT, -inset, 50);
         }
     }
 
@@ -299,35 +309,31 @@ struct ScreenBuilder {
         return panel(parent ? parent : root, {x - radius, y - radius, 2 * radius, 2 * radius}, color, LV_RADIUS_CIRCLE);
     }
 
-    lv_obj_t* ring(int radius, unsigned color) {
-        auto* line = disc(radius, color);
-        lv_obj_set_style_bg_opa(line, LV_OPA_TRANSP, 0);
-        lv_obj_set_style_border_color(line, lv_color_hex(color), 0);
-        lv_obj_set_style_border_width(line, 2, 0);
-        lv_obj_set_style_border_opa(line, LV_OPA_50, 0);
-        return line;
-    }
-
-    // A spool seen from the front. Its windows and rim holes turn while the spool motor turns.
+    // A spool drawn as a system schematic: flange, the filament as a green band, hub. Its hub
+    // windows and rim marks turn while the spool motor turns. Solid discs only: outlines and
+    // transparency would make every moving mark redraw far more.
     void spool(bool running) {
-        disc(spoolRadius, inactive);
-        disc(84, palette->hotGlyph);
-        ring(70, palette->hotBase);
-        ring(56, palette->hotBase);
-        disc(40, inactive);
+        disc(spoolRadius, palette->line);
+        disc(spoolRadius - 2, card);
+        // The filament: bright while drying, dim while paused.
+        disc(84, running ? accent : palette->idleFilament);
+        disc(64, card);
+        disc(40, palette->line);
+        disc(38, rail);
         disc(11, background);
         auto* rotor = disc(spoolRadius, background);
         lv_obj_set_style_bg_opa(rotor, LV_OPA_TRANSP, 0);
         for (unsigned i = 0; i < hubWindows + rimHoles; ++i) {
-            const int size = i < hubWindows ? hubWindowSize : rimHoleSize;
-            panel(rotor, {0, 0, size, size}, background, LV_RADIUS_CIRCLE);
+            const bool hub = i < hubWindows;
+            const int size = hub ? hubWindowSize : rimHoleSize;
+            panel(rotor, {0, 0, size, size}, hub ? background : muted, LV_RADIUS_CIRCLE);
         }
         turnSpool(rotor, 0);
         ui.spoolRotor_ = rotor;
         if (!running) return;
-        // Droplets rise off the warm filament while the cycle runs.
+        // Moisture leaves the warm filament while the cycle runs.
         for (unsigned i = 0; i < droplets; ++i) {
-            auto* drop = text(root, LV_SYMBOL_TINT, 0, dropletTop + dropletRise, &lv_font_montserrat_24, palette->wetGlyph);
+            auto* drop = text(root, LV_SYMBOL_TINT, 0, dropletTop + dropletRise, &lv_font_montserrat_24, palette->info);
             const int x = spoolX - 42 + static_cast<int>(i) * 42 - 8;
             lv_obj_set_user_data(drop, reinterpret_cast<void*>(static_cast<std::uintptr_t>(x)));
             lv_obj_set_style_text_opa(drop, LV_OPA_TRANSP, 0);
@@ -369,24 +375,28 @@ struct ScreenBuilder {
             auto* digit = panel(face, {digitX[i], 0, digitWidth, digitHeight}, background);
             lv_obj_set_style_bg_opa(digit, LV_OPA_TRANSP, 0);
             // A hair of space between segments, so they read as a display.
-            for (const auto& s : segments) panel(digit, {s.x + 1, s.y + 1, s.width - 2, s.height - 2}, rail, 3);
+            for (const auto& s : segments) panel(digit, {s.x + 1, s.y + 1, s.width - 2, s.height - 2}, rail, 1);
             ui.digits_[i] = digit;
         }
         auto* colon = panel(face, {2 * digitWidth + digitGap, 0, colonWidth, digitHeight}, background);
         lv_obj_set_style_bg_opa(colon, LV_OPA_TRANSP, 0);
         for (const int dotY : {digitHeight / 3 - t / 2, digitHeight * 2 / 3 - t / 2}) {
-            panel(colon, {(colonWidth - t) / 2, dotY, t, t}, accent, 2);
+            panel(colon, {(colonWidth - t) / 2, dotY, t, t}, accent, 1);
         }
         ui.colon_ = colon;
         ui.clockShown_ = ~0u;
         ui.updateClock(cycle);
     }
 
-    lv_obj_t* bigButton(Rect rect, const char* caption, Action action, bool primary = false) {
-        auto* object = button(rect, caption, action, primary);
-        lv_obj_set_style_radius(object, 15, 0);
-        lv_obj_set_style_text_font(lv_obj_get_child(object, 0), &lv_font_montserrat_24, 0);
-        if (!primary) lv_obj_set_style_text_color(lv_obj_get_child(object, 0), lv_color_hex(stopColor), 0);
+    // A square push-button with an uppercase legend, as on a panel; the primary one is lit.
+    lv_obj_t* panelButton(Rect rect, const char* legend, Action action, bool primary = false) {
+        auto* object = panel(root, rect, primary ? accent : card, 3);
+        if (!primary) outline(object, palette->line, 2);
+        bind(object, action);
+        if (primary) lv_obj_set_style_bg_color(object, lv_color_hex(palette->accentPressed), LV_STATE_PRESSED);
+        // Narrow buttons take the smaller legend.
+        const auto* font = rect.width >= 150 ? &lv_font_montserrat_24 : &lv_font_montserrat_16;
+        lv_obj_center(text(object, legend, 0, 0, font, primary ? background : ink));
         return object;
     }
 
@@ -396,25 +406,26 @@ struct ScreenBuilder {
         ui.homeState_ = running ? 1 : 2;
         spool(running);
         constexpr int left = 264, width = 204;
-        auto* name = text(root, profileName(cycle.settings.profile, cycle.settings), left, 22, &lv_font_montserrat_24,
+        auto* name = text(root, profileName(cycle.settings.profile, cycle.settings), left, 12, &lv_font_montserrat_24,
                           ink, width);
         lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
+        text(root, "TARGET", left, 48, &lv_font_montserrat_14, muted);
         char value[24];
         targetTemperature(value, cycle.settings.targetCelsius(), cycle.settings.fahrenheit);
-        text(root, value, left, 54, &lv_font_montserrat_16, palette->hotGlyph);
-        clock(left, 94);
-        auto* caption = text(root, !running ? "Paused" : cycle.nonStop() ? "elapsed" : "remaining", 0, 182,
-                             &lv_font_montserrat_16, running ? muted : amber, width);
-        lv_obj_set_x(caption, left);
-        lv_obj_set_style_text_align(caption, LV_TEXT_ALIGN_CENTER, 0);
+        auto* target = text(root, value, 0, 0, &lv_font_montserrat_16, palette->target);
+        lv_obj_align(target, LV_ALIGN_TOP_RIGHT, -(480 - left - width), 46);
+        rule(left, 74, width);
+        text(root, cycle.nonStop() ? "TIME ELAPSED" : "TIME REMAINING", left, 84, &lv_font_montserrat_14, muted);
+        clock(left, 106);
+        // Status, as an annunciator: green while drying, amber while paused.
+        text(root, running ? "DRYING" : "PAUSED", left, 192, &lv_font_montserrat_14, running ? accent : amber);
         if (running) {
-            bigButton({left, 230, width, 78}, LV_SYMBOL_STOP "  Stop", Action::stop);
+            panelButton({left, 230, width, 78}, "STOP", Action::stop);
         } else {
-            bigButton({left, 230, 98, 78}, LV_SYMBOL_PLAY, Action::resume, true);
-            bigButton({left + 106, 230, 98, 78}, LV_SYMBOL_STOP, Action::stop);
+            panelButton({left, 230, 120, 78}, "RESUME", Action::resume, true);
+            panelButton({left + 128, 230, width - 128, 78}, "STOP", Action::stop);
         }
     }
-
 
     lv_obj_t* row(int y, const char* name, Action action, const char* value = nullptr, int height = 65) {
         auto* item = panel(root, {2, y, 366, height}, card, 12);
@@ -1019,7 +1030,7 @@ struct ScreenBuilder {
     }
 
     void error(const char* title, const char* message, bool coolFan = false) {
-        panel(root, {38, 33, 404, 254}, rail, 12);
+        outline(panel(root, {38, 33, 404, 254}, rail, 4), amber, 2);
         text(root, title, 58, 54, &lv_font_montserrat_24, amber);
         text(root, message, 58, 99, &lv_font_montserrat_16, ink, 361);
         button({58, 224, 105, 44}, "Error log", Action::faultLog);
@@ -1029,7 +1040,7 @@ struct ScreenBuilder {
     }
 
     lv_obj_t* modal(const char* title, const char* message, const char* confirm, const char* cancel = nullptr) {
-        panel(root, {52, 48, 376, 223}, rail, 12);
+        outline(panel(root, {52, 48, 376, 223}, rail, 4));
         text(root, title, 74, 70, &lv_font_montserrat_24);
         auto* body = text(root, message, 74, 112, &lv_font_montserrat_16, ink, 331);
         if (cancel) button({161, 209, 115, 45}, cancel, Action::back);
@@ -1038,7 +1049,7 @@ struct ScreenBuilder {
     }
 
     void startWarning() {
-        panel(root, {52, 30, 376, 260}, rail, 12);
+        outline(panel(root, {52, 30, 376, 260}, rail, 4));
         text(root, cycle.nonStop() ? "Start non-stop drying?" : "Before you start", 74, 51, &lv_font_montserrat_24);
         text(root, cycle.nonStop() ? "No timer or humidity stop. Supervise the dryer and stop it manually. No restart after power loss." :
              "Secure the end of the filament to prevent tangling during rotation.",
@@ -1067,22 +1078,10 @@ Action Ui::takeAction() {
     return action;
 }
 
-void Ui::setTheme(unsigned theme) {
-    const auto& p = palettes[theme < themeCount ? theme : 0];
-    palette = &p;
-    background = p.background;
-    rail = p.rail;
-    card = p.card;
-    inactive = p.inactive;
-    pressed = p.pressed;
-    accent = p.accent;
-    ink = p.ink;
-    muted = p.muted;
-    amber = p.amber;
-    // The kept navigation rail would show the old colours.
+void Ui::setTheme(unsigned) {
+    // This build has one look (see Palette). Rebuild the screen so a call still redraws it.
     selectedTab_ = Action::none;
 }
-
 void Ui::selectTab(Action action) {
     for (unsigned i = 0; i < 3; ++i) {
         const auto destination = tabs[i].action;
@@ -1482,7 +1481,7 @@ void Ui::updateStatus(const OutputStatus& status) {
         lv_anim_del(spoolRotor_, turnSpool);
         return;
     }
-    const auto from = static_cast<std::int32_t>(reinterpret_cast<std::uintptr_t>(lv_obj_get_user_data(spoolRotor_)));
+    const auto from = static_cast<std::int32_t>(reinterpret_cast<std::uintptr_t>(lv_obj_get_user_data(spoolRotor_))) - 1;
     lv_anim_t anim;
     lv_anim_init(&anim);
     lv_anim_set_var(&anim, spoolRotor_);

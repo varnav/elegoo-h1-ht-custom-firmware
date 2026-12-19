@@ -185,11 +185,11 @@ class Board:
             if self.expected_label and cpu.mem_read(pointer, len(self.expected_label)) == self.expected_label:
                 self.saw_screen_label = True
             if self.has_real_inputs:
-                if cpu.mem_read(pointer, 18) == b"Choose a filament\0":
+                if cpu.mem_read(pointer, 16) == b"SELECT FILAMENT\0":
                     self.home_at = self.read(self.ticks)
-                if cpu.mem_read(pointer, 7) == b"Paused\0":
+                if cpu.mem_read(pointer, 7) == b"PAUSED\0":
                     self.paused_at = self.read(self.ticks)
-                if cpu.mem_read(pointer, 10) == b"remaining\0":
+                if cpu.mem_read(pointer, 15) == b"TIME REMAINING\0":
                     self.drying_at = self.read(self.ticks)
                 if cpu.mem_read(pointer, 17) == b"Before you start\0":
                     self.warning_at = self.read(self.ticks)
@@ -520,8 +520,8 @@ def test_filament_tap_and_stop(board):
         if header == 0x48434333 and states:
             states.append((board.read(word + 4), states[-1][1]))
         word += 16
-    # PETG started with its full eight hours, and Stop saved the cycle as ended.
-    assert (8 * 60 * 60, 1) in states and states[-1] == (0, 1), states
+    # PETG started with its full nine hours, and Stop saved the cycle as ended.
+    assert (9 * 60 * 60, 1) in states and states[-1] == (0, 1), states
 
 
 def test_automatic_start_and_lid(board):
@@ -1185,7 +1185,7 @@ def test_boot(board, recovery=False, muted=False, uart=False):
     else:
         if muted:
             board.load_saved_cycle(0x60)  # Idle with sound off.
-        board.expected_label = b"Choose a filament\0"
+        board.expected_label = b"SELECT FILAMENT\0"
     if uart:
         def read_pads(_cpu, _access, address, _size, _value, _user):
             board.write(address, board.read(PA + 0x0c) & (1 << 14))

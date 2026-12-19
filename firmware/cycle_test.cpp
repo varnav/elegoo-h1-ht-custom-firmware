@@ -23,15 +23,32 @@ int writesBeforeFailure = -1;
 
 void testPresets() {
     constexpr int expected[]{55, 65, 70, 70, 80, 80, 80, 80, 80, 80, 80, 45};
+    constexpr unsigned hours[]{6, 9, 8, 5, 6, 8, 8, 9, 8, 8, 8, 8};
     static_assert(sizeof expected / sizeof expected[0] == presetCount);
+    static_assert(sizeof hours / sizeof hours[0] == presetCount && shortestPresetSeconds == 5 * 3600);
     Cycle cycle;
     for (unsigned i = 0; i < presetCount; ++i) {
         cycle.selectProfile(i);
         assert(presets[cycle.settings.profile].celsius == expected[i]);
-        assert(cycle.seconds() == 28800);
+        assert(cycle.seconds() == hours[i] * 3600);
     }
     cycle.restoreDefaults();
     assert(cycle.settings.profile == 0 && cycle.settings.lidDetection && cycle.settings.rotation == Rotation::interval);
+
+    // Earlier firmware ran every preset for 8 h. Its saved PETG cycle, shorter than PETG's 9 h
+    // now, still resumes with its own total.
+    flash.fill(erased);
+    Journal journal;
+    SavedCycle older;
+    older.settings.profile = 1;
+    older.seconds = 20000;
+    older.totalSeconds = 8 * 3600;
+    assert(journal.save(older));
+    Journal reloaded;
+    const auto restored = reloaded.load();
+    assert(restored.settings.profile == 1 && restored.seconds == 20000 && restored.totalSeconds == 8 * 3600);
+    Cycle resumed(restored);
+    assert(resumed.phase() == Phase::recovery && resumed.seconds() == 20000);
 }
 
 void testVentContactDuringDrying() {
@@ -226,7 +243,7 @@ void testTiming() {
     assert(!cycle.outputs(60020).motor);
     cycle.update(300020, ready);
     assert(cycle.outputs(300020).motor);
-    assert(cycle.seconds() == presetSeconds - 300);
+    assert(cycle.seconds() == presetSeconds(0) - 300);
 
     auto atTarget = ready;
     atTarget.filteredChamberTenths = 550;
@@ -237,7 +254,7 @@ void testTiming() {
 
     cycle.pause(300520);
     assert(!cycle.outputs(300520).fan && !cycle.outputs(300520).motor);
-    assert(cycle.seconds() == presetSeconds - 300);
+    assert(cycle.seconds() == presetSeconds(0) - 300);
     cycle.update(305519, ready);
     assert(cycle.outputs(305519).vents == VentTarget::open);
     cycle.update(305520, ready);
@@ -245,9 +262,9 @@ void testTiming() {
 
     assert(cycle.start(310020, ready) == StartResult::started);
     cycle.update(310520, ready);
-    assert(cycle.seconds() == presetSeconds - 301 && cycle.outputs(310520).motor);
+    assert(cycle.seconds() == presetSeconds(0) - 301 && cycle.outputs(310520).motor);
     cycle.stop();
-    assert(cycle.phase() == Phase::idle && cycle.seconds() == presetSeconds);
+    assert(cycle.phase() == Phase::idle && cycle.seconds() == presetSeconds(0));
 }
 
 void testDryingAt85() {
@@ -314,18 +331,18 @@ void testWarmAndWrap() {
     assert(cycle.phase() == Phase::warmStart && cycle.outputs(start).vents == VentTarget::open);
     cycle.update(start + 1000, warm);
     assert(cycle.outputs(start + 1000).fan && !cycle.outputs(start + 1000).motor);
-    assert(cycle.seconds() == presetSeconds - 1);
+    assert(cycle.seconds() == presetSeconds(0) - 1);
     cycle.update(start + 1100, ready);
     assert(cycle.phase() == Phase::drying && cycle.outputs(start + 1100).motor);
 
     warm.thermistorTenths = 550;
     Cycle hotCycle;
     assert(hotCycle.start(0, warm) == StartResult::started);
-    hotCycle.update(presetSeconds * 1000, warm);
+    hotCycle.update(presetSeconds(0) * 1000, warm);
     assert(hotCycle.phase() == Phase::finished && hotCycle.seconds() == 0);
     assert(!hotCycle.outputs(0).fan && hotCycle.outputs(0).vents == VentTarget::closed);
     hotCycle.acknowledge();
-    assert(hotCycle.seconds() == presetSeconds);
+    assert(hotCycle.seconds() == presetSeconds(0));
 }
 
 void testInterlocks() {
@@ -337,13 +354,13 @@ void testInterlocks() {
     cycle.update(1000, open);
     assert(cycle.notice() == Notice::lid && cycle.phase() == Phase::paused);
     cycle.update(5000, ready);
-    assert(cycle.seconds() == presetSeconds - 1 && cycle.phase() == Phase::paused);
+    assert(cycle.seconds() == presetSeconds(0) - 1 && cycle.phase() == Phase::paused);
 
     cycle.settings.lidDetection = false;
     assert(cycle.start(5000, open) == StartResult::started);
     cycle.update(6000, open);
     const auto outputs = cycle.outputs(6000);
-    assert(cycle.seconds() == presetSeconds - 2 && outputs.fan && outputs.motor && !outputs.lidDetection);
+    assert(cycle.seconds() == presetSeconds(0) - 2 && outputs.fan && outputs.motor && !outputs.lidDetection);
 
     auto fault = ready;
     fault.ventFaults = 2;
@@ -437,11 +454,11 @@ void testAutomaticLidResume() {
     cycle.update(4500, unready);
     assert(cycle.start(4500, unready, StartTrigger::lidClosed) == StartResult::waitingForSensors);
     assert(cycle.start(5000, ready, StartTrigger::lidClosed) == StartResult::started);
-    assert(cycle.seconds() == presetSeconds - 2);
+    assert(cycle.seconds() == presetSeconds(0) - 2);
     cycle.pause(6000);
     cycle.update(6500, open);
     assert(cycle.start(7000, ready, StartTrigger::lidClosed) == StartResult::unavailable);
-    assert(cycle.seconds() == presetSeconds - 3);
+    assert(cycle.seconds() == presetSeconds(0) - 3);
 
     assert(cycle.start(8000, ready) == StartResult::started);
     cycle.update(9000, open);
@@ -491,7 +508,7 @@ void testPowerOnPrograms() {
     Cycle fixed(journal.load());
     assert(fixed.powerOnProgramProfile() == 1 && fixed.settings.custom());
     assert(fixed.start(7000, ready, StartTrigger::powerOn) == StartResult::started);
-    assert(fixed.settings.profile == 1 && fixed.seconds() == presetSeconds);
+    assert(fixed.settings.profile == 1 && fixed.seconds() == presetSeconds(1));
     fixed.thermostatFault(7100);
     fixed.stop();
     assert(journal.save(fixed.snapshot()) && !Cycle(journal.load()).canStartOnPowerOn());
@@ -573,7 +590,7 @@ void testCustom() {
     assert(recovered.start(0, hot) == StartResult::tooHot);
     recovered.stop();
     recovered.selectProfile(0);
-    assert(recovered.seconds() == presetSeconds && recovered.settings.customMinutes == 720);
+    assert(recovered.seconds() == presetSeconds(0) && recovered.settings.customMinutes == 720);
     recovered.selectCustom(45, 30);
     assert(recovered.start(100, ready) == StartResult::started);
     recovered.update(1800100, ready);
