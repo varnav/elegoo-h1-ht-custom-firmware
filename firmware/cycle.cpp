@@ -144,11 +144,11 @@ void Cycle::deleteProfile(unsigned slot) {
     settings.filaments[slot] = {};
 }
 
-bool Cycle::saveProfile(unsigned slot, const Filament& item) {
-    if (!optionsEditable() || slot >= settings.filaments.size() || !item.exists() ||
-        !item.valid() || item.temperature > settings.temperatureLimit()) return false;
+bool Cycle::saveProfile(unsigned slot, const Filament& filament) {
+    if (!optionsEditable() || slot >= settings.filaments.size() || !filament.exists() ||
+        !filament.valid() || filament.temperature > settings.temperatureLimit()) return false;
     const auto previous = settings.program();
-    settings.filaments[slot] = item;
+    settings.filaments[slot] = filament;
     settings.profile = firstSavedProfile + slot;
     adjustPausedProgram(previous);
     return true;

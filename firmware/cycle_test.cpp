@@ -1,3 +1,5 @@
+// The checks run inside assert(), so keep them active even in a build that defines NDEBUG.
+#undef NDEBUG
 #include "cycle.hpp"
 #include "fan_warmup.hpp"
 #include "heat_control.hpp"

@@ -16,7 +16,7 @@ struct FaultHistory {
     static constexpr int noTemperature = -32768;
     std::array<std::uint32_t, capacity> entries{};
     unsigned size() const;
-    void add(Notice code, int heaterTenths = noTemperature);
+    void add(Notice notice, int temperatureTenths = noTemperature);
     Notice code(unsigned index) const;
     int heaterTenths(unsigned index) const;
 };

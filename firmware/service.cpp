@@ -2,7 +2,7 @@
 
 namespace h1::cold {
 
-bool HeatMonitor::update(std::uint32_t now, int heater, bool energized) {
+bool HeatMonitor::update(std::uint32_t now, int heaterTenths, bool energized) {
     constexpr int clearRise = 80;
     constexpr int drop = 50;
     constexpr int recoveryRise = 20;
@@ -16,24 +16,24 @@ bool HeatMonitor::update(std::uint32_t now, int heater, bool energized) {
     lastEnergized_ = now;
     if (!observed_) {
         observed_ = true;
-        initial_ = peak_ = heater;
+        initial_ = peak_ = heaterTenths;
     }
-    if (heater > peak_) peak_ = heater;
+    if (heaterTenths > peak_) peak_ = heaterTenths;
     // A heater that has never warmed is diagnosed by the regular heat timeout.
-    if (peak_ - initial_ < clearRise || peak_ < 700 || peak_ - heater < drop) {
+    if (peak_ - initial_ < clearRise || peak_ < 700 || peak_ - heaterTenths < drop) {
         tracking_ = false;
         return false;
     }
-    if (!tracking_ || heater >= recoveryBaseline_ + recoveryRise) {
+    if (!tracking_ || heaterTenths >= recoveryBaseline_ + recoveryRise) {
         tracking_ = true;
         recoveryAt_ = now;
-        recoveryBaseline_ = heater;
+        recoveryBaseline_ = heaterTenths;
     }
-    if (heater < recoveryBaseline_) recoveryBaseline_ = heater;
+    if (heaterTenths < recoveryBaseline_) recoveryBaseline_ = heaterTenths;
     return now - recoveryAt_ >= recoveryMs;
 }
 
-int HomeHumidity::update(std::uint32_t now, int tenths, bool valid) {
+int HomeHumidity::update(std::uint32_t now, int humidityTenths, bool valid) {
     constexpr int scale = 256;
     constexpr std::uint32_t stepMs = 200;
     constexpr int timeConstantMs = 10000;
@@ -44,16 +44,16 @@ int HomeHumidity::update(std::uint32_t now, int tenths, bool valid) {
     }
     if (!started_) {
         started_ = true;
-        filtered_ = tenths * scale;
+        filtered_ = humidityTenths * scale;
         steppedAt_ = now;
-        shown_ = (tenths + 5) / 10;
+        shown_ = (humidityTenths + 5) / 10;
         return shown_;
     }
     const auto elapsed = now - steppedAt_;
     if (elapsed >= stepMs) {
         // An exponential average stepped by the elapsed time, so the loop rate does not matter.
         const int dt = static_cast<int>(elapsed < 2000 ? elapsed : 2000);
-        filtered_ += (tenths * scale - filtered_) * dt / (timeConstantMs + dt);
+        filtered_ += (humidityTenths * scale - filtered_) * dt / (timeConstantMs + dt);
         steppedAt_ = now;
     }
     const int average = (filtered_ + scale / 2) / scale;
@@ -61,7 +61,7 @@ int HomeHumidity::update(std::uint32_t now, int tenths, bool valid) {
     return shown_;
 }
 
-int HomeTemperature::update(std::uint32_t now, std::uint32_t sampleAt, int heater,
+int HomeTemperature::update(std::uint32_t now, std::uint32_t sampleAt, int heaterHundredths,
                             unsigned targetCelsius, bool drying, bool valid) {
     constexpr std::uint32_t second = 1000;
     if (!valid) {
@@ -73,8 +73,8 @@ int HomeTemperature::update(std::uint32_t now, std::uint32_t sampleAt, int heate
     if (first || sampleAt != samples_[0].at) {
         if (sampleCount_ < samples_.size()) ++sampleCount_;
         for (auto i = sampleCount_ - 1; i > 0; --i) samples_[i] = samples_[i - 1];
-        samples_[0] = {heater, sampleAt};
-        sum_ = heater;
+        samples_[0] = {heaterHundredths, sampleAt};
+        sum_ = heaterHundredths;
         unsigned i = 1;
         for (; i < sampleCount_ && sampleAt - samples_[i].at < second; ++i) sum_ += samples_[i].hundredths;
         sampleCount_ = i;
@@ -182,16 +182,16 @@ void SelfTest::confirm(std::uint32_t now, bool passed) {
     }
 }
 
-void SelfTest::update(std::uint32_t now, const Inputs& in, unsigned reached, bool airflow, bool soundDone) {
+void SelfTest::update(std::uint32_t now, const Inputs& inputs, unsigned ventsReached, bool airflow, bool soundDone) {
     if (!active()) return;
     const auto elapsed = now - since_;
     switch (item_) {
     case TestItem::exhaust:
     case TestItem::inlet: {
         const auto mask = item_ == TestItem::exhaust ? 1u : 2u;
-        if ((in.ventFaults & mask) || elapsed >= 12000) {
+        if ((inputs.ventFaults & mask) || elapsed >= 12000) {
             next(now, TestResult::failed, "Vent could not complete both positions. Check the vent.");
-        } else if (elapsed >= 1100 && (reached & mask)) {
+        } else if (elapsed >= 1100 && (ventsReached & mask)) {
             if (closing_) next(now, TestResult::passed, "");
             else {
                 closing_ = true;
@@ -205,16 +205,16 @@ void SelfTest::update(std::uint32_t now, const Inputs& in, unsigned reached, boo
         else if (elapsed >= 3000) next(now, TestResult::failed, "Fan feedback was not detected.");
         break;
     case TestItem::heater:
-        if (in.overTemperature || !in.thermistorValid || !in.chamberValid ||
-            in.thermistorTenths >= 500 || (!baselineSet_ && in.thermistorTenths > 400)) {
+        if (inputs.overTemperature || !inputs.thermistorValid || !inputs.chamberValid ||
+            inputs.thermistorTenths >= 500 || (!baselineSet_ && inputs.thermistorTenths > 400)) {
             next(now, TestResult::failed, "Heater test needs valid sensors and a cool heater (40 C or below).");
         } else if (!airflow && (baselineSet_ || elapsed >= 3000)) {
             next(now, TestResult::failed, "Heater test stopped because fan feedback was missing.");
         } else if (airflow && !baselineSet_) {
-            baseline_ = in.thermistorTenths;
+            baseline_ = inputs.thermistorTenths;
             baselineSet_ = true;
             since_ = now;
-        } else if (baselineSet_ && in.thermistorTenths >= baseline_ + 30) {
+        } else if (baselineSet_ && inputs.thermistorTenths >= baseline_ + 30) {
             next(now, TestResult::passed, "");
         } else if (elapsed >= 15000) {
             next(now, TestResult::failed, "The heater did not warm by 3 C during the test.");
@@ -230,7 +230,7 @@ void SelfTest::update(std::uint32_t now, const Inputs& in, unsigned reached, boo
         if (elapsed >= 20000) next(now, TestResult::skipped, "");
         break;
     case TestItem::sensors:
-        if (in.chamberValid && in.thermistorValid && in.humidityTenths >= 0) next(now, TestResult::passed, "");
+        if (inputs.chamberValid && inputs.thermistorValid && inputs.humidityTenths >= 0) next(now, TestResult::passed, "");
         else if (elapsed >= 3000) next(now, TestResult::failed, "Valid chamber, heater and humidity readings were not available.");
         break;
     case TestItem::count: break;
@@ -246,9 +246,9 @@ Outputs SelfTest::outputs() const {
             item_ == TestItem::heater && baselineSet_};
 }
 
-bool SelfTest::heatRequested(const Inputs& in) const {
-    return item_ == TestItem::heater && baselineSet_ && !in.overTemperature &&
-           in.thermistorValid && in.chamberValid && in.thermistorTenths < 500;
+bool SelfTest::heatRequested(const Inputs& inputs) const {
+    return item_ == TestItem::heater && baselineSet_ && !inputs.overTemperature &&
+           inputs.thermistorValid && inputs.chamberValid && inputs.thermistorTenths < 500;
 }
 
 bool SelfTest::takeBuzzer() {

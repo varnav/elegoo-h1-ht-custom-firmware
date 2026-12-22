@@ -17,7 +17,7 @@ struct Telemetry {
 };
 
 void initialize();
-void publish(Outputs outputs, std::uint32_t now, bool restart = false, std::uint32_t heatForMs = 0, bool lowerWhileWarming = false);
+void publish(Outputs outputs, std::uint32_t now, bool restart = false, std::uint32_t heatWindowMs = 0, bool useLowerDuty = false);
 bool takeFanPulse();
 Telemetry telemetry();
 bool takeLidOpen();

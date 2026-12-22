@@ -108,7 +108,6 @@ public:
     TestItem item() const { return item_; }
     bool active() const { return item_ != TestItem::count; }
     bool hasFailure() const;
-    bool full() const { return full_; }
     const char* detail() const { return detail_; }
 
 private:

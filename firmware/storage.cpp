@@ -210,9 +210,9 @@ unsigned FaultHistory::size() const {
     return n;
 }
 
-void FaultHistory::add(Notice notice, int temperature) {
+void FaultHistory::add(Notice notice, int temperatureTenths) {
     for (unsigned i = capacity - 1; i > 0; --i) entries[i] = entries[i - 1];
-    entries[0] = (std::uint32_t(std::uint16_t(temperature)) << 8) | static_cast<unsigned>(notice);
+    entries[0] = (std::uint32_t(std::uint16_t(temperatureTenths)) << 8) | static_cast<unsigned>(notice);
 }
 
 Notice FaultHistory::code(unsigned index) const {

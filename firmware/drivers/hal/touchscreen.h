@@ -10,7 +10,6 @@ enum class TouchKind : std::uint8_t { unknown, ft = 0x38, goodix = 0x5d, hynitro
 class Touchscreen {
 public:
     explicit Touchscreen(I2cBus& bus);
-    TouchKind kind() const { return kind_; }
     bool read(TouchPoint& point);
 
 private:

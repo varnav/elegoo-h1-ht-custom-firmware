@@ -137,21 +137,4 @@ void writePixels(unsigned x, unsigned y, unsigned width, unsigned height, const 
     for (; count != 0; --count) next();
 }
 
-void writeRow(unsigned x, unsigned y, const std::uint16_t* colors, unsigned count,
-              unsigned repeat) {
-    if (x >= screenWidth || y >= screenHeight || count == 0 || repeat == 0 ||
-        count > (screenWidth - x) / repeat) return;
-
-    if (repeat == 1) {
-        writePixels(x, y, count, 1, colors);
-        return;
-    }
-    window(x, y, x + count * repeat - 1, y);
-    for (unsigned index = 0; index < count; ++index) {
-        for (unsigned pixel = 0; pixel < repeat; ++pixel) {
-            lcdData = colors[index];
-        }
-    }
-}
-
 }  // namespace h1::board
